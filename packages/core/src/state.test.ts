@@ -188,3 +188,59 @@ describe("stateAt edge cases", () => {
     expect(() => indexProject(duplicateRegion)).toThrow(/regions\.region-1/);
   });
 });
+
+describe("indexProject event ordering", () => {
+  test("sorts non-chronological input events by time without mutating the project", () => {
+    const project = minimalProject();
+    // Pushed out of chronological order, with ids whose lexical order disagrees
+    // with time order: "a-late" sorts first but happens last, "z-early" sorts
+    // last but happens first. Sorting by id alone, or deriving eventTimes from
+    // the unsorted input, both produce a wrong order here.
+    project.events.push(
+      { id: "a-late", time: "2020-03-10", type: "policy", title: "Late" },
+      { id: "z-early", time: "2020-01-10", type: "outbreak", title: "Early" },
+    );
+    const inputBefore = structuredClone(project.events);
+
+    const index = indexProject(project);
+
+    expect(index.events.map((event) => event.id)).toEqual(["z-early", "a-late"]);
+    expect(index.eventTimes).toEqual([Date.UTC(2020, 0, 10), Date.UTC(2020, 2, 10)]);
+    for (let i = 1; i < index.eventTimes.length; i++) {
+      expect(index.eventTimes[i]!).toBeGreaterThan(index.eventTimes[i - 1]!);
+    }
+    // February: only the January event has happened yet.
+    expect(stateAt(index, Date.UTC(2020, 1, 15)).events.map((event) => event.id)).toEqual(["z-early"]);
+    // Indexing copies rather than reordering or rewriting the input.
+    expect(index.events).not.toBe(project.events);
+    expect(project.events).toEqual(inputBefore);
+    expect(project.events.map((event) => event.id)).toEqual(["a-late", "z-early"]);
+  });
+});
+
+describe("region state propagation", () => {
+  test("region state carries entityId and label, absent ones stay undefined", () => {
+    const project = minimalProject();
+    project.entities.push({ id: "org-1", name: "Beijing CDC", kind: "organization" });
+    project.regions.push({
+      id: "region-tagged",
+      scale: { type: "categorical", stops: [{ value: "low", color: "#00ff00" }] },
+      states: [
+        { time: "2020-02-01", value: "low", entityId: "org-1", label: "Beijing CDC" },
+        { time: "2020-04-01", value: "high" },
+      ],
+    });
+    const index = indexProject(project);
+
+    const tagged = stateAt(index, Date.UTC(2020, 1, 15)).regions[0]!;
+    expect(tagged.value).toBe("low");
+    expect(tagged.entityId).toBe("org-1");
+    expect(tagged.label).toBe("Beijing CDC");
+
+    // The second state carries neither field; they must not leak from the first.
+    const bare = stateAt(index, Date.UTC(2020, 3, 15)).regions[0]!;
+    expect(bare.value).toBe("high");
+    expect(bare.entityId).toBeUndefined();
+    expect(bare.label).toBeUndefined();
+  });
+});
