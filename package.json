@@ -7,7 +7,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "build": "npm run build --workspaces --if-present"
+    "build": "npm run build -w @event-atlas/schema && npm run build -w @event-atlas/core"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",
