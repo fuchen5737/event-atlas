@@ -8,7 +8,8 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "files": ["dist"],
+  "files": ["dist", "LICENSE", "NOTICE"],
+  "prepack": "npm run build",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
