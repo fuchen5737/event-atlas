@@ -11,7 +11,7 @@ export function layerCacheKey(view: ViewTransform, frame: ControllerFrame, theme
     view.ty,
     layerIds,
     theme,
-    frame.map.regions.map((region) => [region.series.id, region.value]),
+    frame.map.regions.map((region) => [region.series.id, region.value, region.entityId, region.label]),
   ]);
 }
 

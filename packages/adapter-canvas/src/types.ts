@@ -18,6 +18,7 @@ export interface AtlasInstance {
   readonly duration: number;
   readonly playing: boolean;
   readonly frame: ControllerFrame;
+  readonly visibleFrame: ControllerFrame;
   readonly mode: "story" | "explore";
   play(): void;
   pause(): void;

@@ -13,6 +13,9 @@ export function assertValidProject(project: AtlasProject): AtlasProject {
 
 export function createAtlas(container: HTMLElement, options: CreateAtlasOptions): AtlasInstance {
   const project = assertValidProject(options.project);
+  // createController indexes and builds the narrative synchronously. Complete
+  // those structural checks before allocating or attaching any adapter DOM.
+  const controller = createController(project, { reduceMotion: options.reduceMotion });
   const root = document.createElement("div");
   root.className = "event-atlas-root";
   root.tabIndex = 0;
@@ -20,7 +23,6 @@ export function createAtlas(container: HTMLElement, options: CreateAtlasOptions)
   root.setAttribute("aria-label", project.title);
   container.append(root);
 
-  const controller = createController(project, { reduceMotion: options.reduceMotion });
   let ui: ReturnType<typeof createUI>;
   const selectHandlers = new Set<(payload: unknown) => void>();
   let destroyed = false;
@@ -86,6 +88,7 @@ export function createAtlas(container: HTMLElement, options: CreateAtlasOptions)
     get duration() { return runtime.duration; },
     get playing() { return runtime.playing; },
     get frame() { return runtime.frame; },
+    get visibleFrame() { return runtime.visibleFrame; },
     get mode() { return runtime.mode; },
     play: () => runtime.play(),
     pause: () => runtime.pause(),

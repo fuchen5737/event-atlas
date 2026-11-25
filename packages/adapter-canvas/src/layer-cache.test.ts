@@ -29,9 +29,21 @@ test("layer cache key changes with camera, regions and layers", () => {
     },
   };
   const d = layerCacheKey(view, changedRegions, DEFAULT_THEME, frame.layerIds);
+  const changedEntity = {
+    ...frame,
+    map: { ...frame.map, regions: frame.map.regions.map((region) => ({ ...region, entityId: "org" })) },
+  };
+  const changedLabel = {
+    ...frame,
+    map: { ...frame.map, regions: frame.map.regions.map((region) => ({ ...region, label: "Current owner" })) },
+  };
+  const e = layerCacheKey(view, changedEntity, DEFAULT_THEME, frame.layerIds);
+  const f = layerCacheKey(view, changedLabel, DEFAULT_THEME, frame.layerIds);
   expect(a).not.toBe(b);
   expect(a).not.toBe(c);
   expect(a).not.toBe(d);
+  expect(a).not.toBe(e);
+  expect(a).not.toBe(f);
 });
 
 afterEach(() => vi.unstubAllGlobals());

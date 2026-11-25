@@ -13,6 +13,22 @@ export function drawRasterBasemap(ctx: CanvasRenderingContext2D, model: RenderMo
   ctx.restore();
 }
 
+export function drawBasemapAttribution(ctx: CanvasRenderingContext2D, model: RenderModel, view: ViewTransform, theme: AtlasTheme): void {
+  const attribution = model.project.map.basemap.attribution;
+  if (!attribution) return;
+  ctx.save();
+  ctx.globalAlpha = 1;
+  ctx.font = `400 10px ${theme.font}`;
+  ctx.textAlign = "right";
+  ctx.textBaseline = "bottom";
+  ctx.strokeStyle = theme.background;
+  ctx.lineWidth = 3;
+  ctx.strokeText(attribution, view.width - 10, view.height - 10);
+  ctx.fillStyle = theme.muted;
+  ctx.fillText(attribution, view.width - 10, view.height - 10);
+  ctx.restore();
+}
+
 export function drawBasemap(ctx: CanvasRenderingContext2D, model: RenderModel, view: ViewTransform, theme: AtlasTheme): void {
   ctx.fillStyle = theme.land;
   for (const path of model.basemapPaths) ctx.fill(path, "evenodd");

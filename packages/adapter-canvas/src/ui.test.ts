@@ -111,6 +111,28 @@ describe("Canvas UI regressions", () => {
     expect(Number(range.value)).toBeGreaterThan(1);
   });
 
+  test("lists only events admitted by the visible layer filters", () => {
+    ui.destroy();
+    project.layers = [{ id: "points", kind: "points", from: "events", filter: { types: ["battle"] } }];
+    project.events = [
+      { id: "shown", time: "2020-06-01", type: "battle", title: "Shown event" },
+      { id: "hidden", time: "2020-06-01", type: "treaty", title: "Hidden event" },
+    ];
+    runtime = new TestRuntime(project);
+    runtime.controller.setLayers(["points"]);
+    runtime.controller.seekProject("2020-06-01");
+    ui = createUI(
+      container as unknown as HTMLElement,
+      runtime as unknown as AtlasRuntime,
+      project,
+    );
+    const list = container.querySelector('[data-role="events"]');
+
+    expect(list?.textContent).toContain("Shown event");
+    expect(list?.textContent).not.toContain("Hidden event");
+    expect(list?.querySelectorAll("button")).toHaveLength(1);
+  });
+
   test("reveals the fallback card and focuses its heading when media rejects", async () => {
     project.sources.push({ id: "source", title: "Source title", url: "/source" });
     vi.mocked(loadMedia).mockRejectedValue(new Error("media unavailable"));

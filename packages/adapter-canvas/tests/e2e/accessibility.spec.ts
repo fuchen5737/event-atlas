@@ -3,7 +3,7 @@ import type { AtlasController } from "@event-atlas/core";
 import type { AtlasProject } from "@event-atlas/schema";
 
 interface AtlasDebug {
-  runtime: { canvas: HTMLCanvasElement };
+  runtime: { canvas: HTMLCanvasElement; cameraMove?: unknown };
   controller: AtlasController;
   project: AtlasProject;
   renderOnce(): void;
@@ -92,31 +92,27 @@ test("play button has a keyboard focus-visible outline", async ({ page }) => {
 test.describe("reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 
-  test("scene changes snap on the first rendered frame", async ({ page }) => {
+  test("scene changes have no cameraMoving state under the system media query", async ({ page }) => {
     await openDemo(page);
     const initialScene = await page.evaluate(() => {
       return (window as unknown as { __atlasDebug: AtlasDebug }).__atlasDebug.controller.frame.scene.id;
     });
     const first = await page.evaluate((sceneId) => {
       const debug = (window as unknown as { __atlasDebug: AtlasDebug }).__atlasDebug;
-      const fractions = [0.25, 0.5, 0.75, 1];
-      let target = debug.controller.duration;
-      for (const fraction of fractions) {
-        const candidate = debug.controller.duration * fraction;
-        debug.controller.seek(candidate);
-        if (debug.controller.frame.scene.id !== sceneId) {
-          target = candidate;
-          break;
-        }
+      debug.controller.play();
+      for (let index = 0; index < 200 && debug.controller.frame.scene.id === sceneId; index += 1) {
+        debug.controller.advance(0.25);
       }
-      debug.controller.seek(target);
+      debug.controller.pause();
       debug.renderOnce();
       return {
         image: debug.runtime.canvas.toDataURL(),
         sceneId: debug.controller.frame.scene.id,
+        cameraMoving: Boolean(debug.runtime.cameraMove),
       };
     }, initialScene);
     expect(first.sceneId).not.toBe(initialScene);
+    expect(first.cameraMoving).toBe(false);
     await page.waitForTimeout(50);
     const second = await page.evaluate(() => {
       const debug = (window as unknown as { __atlasDebug: AtlasDebug }).__atlasDebug;
@@ -125,4 +121,26 @@ test.describe("reduced motion", () => {
     });
     expect(second).toBe(first.image);
   });
+});
+
+test("changing the system media query snaps an active camera transition", async ({ page }) => {
+  await openDemo(page);
+  const started = await page.evaluate(() => {
+    const debug = (window as unknown as { __atlasDebug: AtlasDebug }).__atlasDebug;
+    const sceneId = debug.controller.frame.scene.id;
+    debug.controller.play();
+    for (let index = 0; index < 200 && debug.controller.frame.scene.id === sceneId; index += 1) {
+      debug.controller.advance(0.25);
+    }
+    debug.controller.pause();
+    return { sceneId: debug.controller.frame.scene.id, cameraMoving: Boolean(debug.runtime.cameraMove) };
+  });
+  expect(started.sceneId).not.toBe("");
+  expect(started.cameraMoving).toBe(true);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+
+  await expect.poll(() => page.evaluate(() => {
+    return Boolean((window as unknown as { __atlasDebug: AtlasDebug }).__atlasDebug.runtime.cameraMove);
+  })).toBe(false);
 });

@@ -40,6 +40,10 @@ describe("offline assets", () => {
     ["leading-space HTTPS URL", " https://example.com/map.geojson"],
     ["leading-tab HTTPS URL", "\thttps://example.com/map.geojson"],
     ["embedded-newline JavaScript URL", "java\nscript:alert(1)"],
+    ["sentinel-origin absolute HTTPS URL", "https://event-atlas.invalid/map.geojson"],
+    ["whitespace-prefixed sentinel-origin URL", " \n\thttps://event-atlas.invalid/map.geojson"],
+    ["backslash-prefixed sentinel-origin URL", String.raw`\https://event-atlas.invalid\map.geojson`],
+    ["sentinel-origin protocol-relative URL", "//event-atlas.invalid/map.geojson"],
   ])("rejects a non-local %s", (_label, src) => {
     expect(() => assertLocalAsset(src)).toThrow(/local/);
   });

@@ -61,20 +61,20 @@ atlas.play();
 - `setMode("story" | "explore")` — switch camera behavior.
 - `on(name, handler)` — subscribe and return an unsubscribe function. Names are `timechange`, `scenechange`, `playstatechange` and `select`; controller events carry their core payloads, while `select` carries an `AtlasEvent`.
 - `destroy()` — idempotently stop playback, cancel the animation frame, remove listeners and UI, and remove the adapter DOM.
-- Getters — `duration` (presentation seconds), `playing`, `mode`, and the shared readonly `frame` (`ControllerFrame` from `@event-atlas/core`). Change state through methods rather than mutating the frame.
+- Getters — `duration` (presentation seconds), `playing`, `mode`, the shared readonly `frame` (`ControllerFrame` from `@event-atlas/core`), and `visibleFrame`, which applies the active layer filters for rendering, selection and the text event list. Change state through methods rather than mutating either frame.
 
 ### Modes
 
-- **Story** follows the current authored or generated scene camera and eases between scene cameras during playback.
+- **Story** follows the current authored or generated scene camera and eases between scene cameras during playback. Entering a scene applies its `layerIds`, including the initial scene. Explicit seeks and switching to story mode reapply the current scene's layer selection.
 - **Explore** fits the whole project when selected and supports pointer drag and mouse-wheel zoom. Playback and seeking still update data and story overlays, but the camera does not follow scene changes.
 
 ### Offline assets
 
-Use relative local paths or data URLs only for GeoJSON basemaps, raster basemaps and media. Ship the referenced files with the application; the adapter does not bundle project data. A raster basemap requires `map.basemap.bbox`; GeoJSON does not. There are no external tiles, tile servers or online map dependencies. An unavailable local asset rejects `ready`.
+Use relative local paths, data URLs or blob URLs for GeoJSON basemaps, raster basemaps and media. Ship the referenced files with the application; the adapter does not bundle project data. A raster basemap requires `map.basemap.bbox`; GeoJSON does not. There are no external tiles, tile servers or online map dependencies. An unavailable local asset rejects `ready`.
 
 ### Accessibility
 
-With controls enabled, the adapter provides a named region, labeled playback buttons and progress slider, a polite live region for scene changes, and a keyboard-accessible text event list with details. Keyboard shortcuts are Space for play/pause, Left/Right for ±5 seconds, Home/End for the start/end, and Escape to dismiss event details. Pass `reduceMotion: true` to snap camera transitions; the adapter does not automatically read `prefers-reduced-motion`.
+With controls enabled, the adapter provides a named region, labeled playback buttons and progress slider, a polite live region for scene changes, and a keyboard-accessible text event list with details. Keyboard shortcuts are Space for play/pause, Left/Right for ±5 seconds, Home/End for the start/end, and Escape to dismiss event details. The adapter honors the system `prefers-reduced-motion` setting, including changes during an active transition. Pass `reduceMotion: true` to snap camera transitions regardless of the system setting.
 
 ### Performance
 
@@ -86,7 +86,7 @@ Rendering caps device pixel ratio at 2, caches projected geometry as `Path2D`, a
 - `/examples/pandemic` — fictional public-health story with routes and region states.
 - `/examples/war` — synthetic historical demonstration using an Albers projection.
 
-Run them with `npm run dev` and open the corresponding path, or build each with `npx vite build examples/demo`, `npx vite build examples/pandemic` and `npx vite build examples/war`. Built examples use origin-root `/assets` paths, so serve each `dist/` at the intended origin and do not assume deployment under an arbitrary subpath. The examples resolve their small GeoJSON basemaps locally and enable reduced motion.
+Run them with `npm run dev` and open the corresponding path, or build each with `npx vite build examples/demo`, `npx vite build examples/pandemic` and `npx vite build examples/war`. Built examples use origin-root `/assets` paths, so serve each `dist/` at the intended origin and do not assume deployment under an arbitrary subpath. The examples resolve their small GeoJSON basemaps locally and defer reduced-motion behavior to the system setting.
 
 ### Known limits
 
@@ -101,7 +101,7 @@ npm run typecheck
 npm run build
 ```
 
-`npm run build` emits `packages/schema/dist`, `packages/core/dist` and `packages/adapter-canvas/dist`, including ESM JavaScript and TypeScript declarations; the adapter also emits `dist/style.css`. Package tarballs include only `dist`, `LICENSE` and `NOTICE`.
+`npm run build` emits `packages/schema/dist`, `packages/core/dist` and `packages/adapter-canvas/dist`, including ESM JavaScript and TypeScript declarations; the adapter also emits `dist/style.css`. Package tarballs include only `dist`, `LICENSE`, `NOTICE` and the package's own `package.json`.
 
 ## Minimal usage
 
@@ -176,7 +176,7 @@ The remaining `indexProject` rejections (duplicate place/entity/route/region ids
 
 The implementation is faithful to the design's intent but differs in these specific, deliberate ways:
 
-- **`loadProject(url)` is not implemented.** Fetching is the host's job; `createController(project)` takes an already-parsed `AtlasProject`.
+- **`loadProject(url)` is not implemented.** Fetching and parsing are the host's job: core's `createController(project)` and the adapter's `createAtlas(container, { project })` take an already-parsed `AtlasProject` object, not an asset URL or path.
 - **`NarrativeScene.camera` is a flat bbox.** The design sketched `camera: { bbox: [...] }`; the implementation stores the bbox directly as `[minX, minY, maxX, maxY]` (geographic — see Camera above).
 - **`frame.scene` is never null.** The design allowed `NarrativeScene | null`; the narrative planner always produces at least one scene, so `frame.scene` is always defined.
 - **The Canvas adapter requires `basemap.bbox` for raster images.** The shared schema keeps `basemap.bbox` optional so core projects can omit it, but the adapter needs it to place a raster image geographically; GeoJSON basemaps do not require it.

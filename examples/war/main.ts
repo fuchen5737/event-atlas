@@ -17,5 +17,5 @@ const demoProject = {
     },
   },
 } as AtlasProject;
-const atlas = createAtlas(app, { project: demoProject, reduceMotion: true });
+const atlas = createAtlas(app, { project: demoProject });
 await atlas.ready;

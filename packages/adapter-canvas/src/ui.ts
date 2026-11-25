@@ -2,6 +2,7 @@ import type { ControllerFrame } from "@event-atlas/core";
 import type { AtlasEvent, AtlasProject } from "@event-atlas/schema";
 
 import { showMediaCard } from "./media.js";
+import { filterFrame } from "./renderer.js";
 import type { AtlasRuntime } from "./runtime.js";
 
 export interface UIHandle {
@@ -187,10 +188,11 @@ export function createUI(
     time.textContent = `${formatTime(frame.presentationTime)} / ${formatTime(runtime.duration)} 秒`;
     mode.textContent = runtime.mode === "story" ? "探索" : "故事";
 
-    const ids = frame.map.events.map((event) => event.id);
+    const visible = filterFrame(frame, { project });
+    const ids = visible.map.events.map((event) => event.id);
     if (previousEventIds === null || !sameEventIds(previousEventIds, ids)) {
       previousEventIds = ids;
-      rebuildEvents(frame.map.events);
+      rebuildEvents(visible.map.events);
     }
     if (frame.scene.id !== previousSceneId) {
       previousSceneId = frame.scene.id;

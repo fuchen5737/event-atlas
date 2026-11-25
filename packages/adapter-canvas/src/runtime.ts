@@ -14,7 +14,7 @@ import { cameraForProject, cameraForScene, panCamera, zoomCamera } from "./camer
 import { LayerCache, layerCacheKey } from "./layer-cache.js";
 import { buildRenderModel, type RenderModel } from "./model.js";
 import { PointerTracker, POINTER_CLICK_THRESHOLD } from "./pointer.js";
-import { drawDynamic, drawStatic } from "./renderer.js";
+import { drawDynamic, drawStatic, filterFrame } from "./renderer.js";
 import { DEFAULT_THEME, type AtlasTheme } from "./theme.js";
 import { toScreen, viewFromCamera } from "./view.js";
 
@@ -39,6 +39,7 @@ export class AtlasRuntime {
   private readonly theme: AtlasTheme;
   private readonly container: HTMLElement;
   private readonly reduceMotion: boolean;
+  private readonly motionQuery: MediaQueryList | null;
   private frameHandler?: (frame: ControllerFrame) => void;
   private readonly onSelect?: (event: AtlasEvent) => void;
   private model: RenderModel | null = null;
@@ -49,6 +50,7 @@ export class AtlasRuntime {
   private cameraMove: CameraMove | null = null;
   private fitZoom = 1;
   private currentMode: "story" | "explore";
+  private currentSceneId = "";
   private needsRender = true;
   private running = false;
   private destroyed = false;
@@ -64,6 +66,8 @@ export class AtlasRuntime {
     this.controller = options.controller;
     this.theme = options.theme ?? DEFAULT_THEME;
     this.reduceMotion = options.reduceMotion ?? false;
+    this.motionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)") ?? null;
+    this.motionQuery?.addEventListener("change", this.onMotionChange);
     this.currentMode = options.mode ?? "story";
     this.onSelect = options.onSelect;
     this.canvas = document.createElement("canvas");
@@ -80,8 +84,12 @@ export class AtlasRuntime {
     this.resize();
     this.controller.on("timechange", () => { this.requestRender(); });
     this.controller.on("scenechange", (payload) => {
+      const frame = payload as ControllerFrame;
+      if (frame.scene.id === this.currentSceneId) return;
+      this.currentSceneId = frame.scene.id;
+      if (this.currentMode === "story") this.controller.setLayers(frame.scene.layerIds);
       this.requestRender();
-      if (this.currentMode === "story") this.moveToScene((payload as ControllerFrame).scene);
+      if (this.currentMode === "story") this.moveToScene(frame.scene);
     });
     this.snapToCurrentScene();
   }
@@ -105,9 +113,20 @@ export class AtlasRuntime {
     this.requestRender();
   }
 
+  private get reducedMotion(): boolean {
+    return this.reduceMotion || (this.motionQuery?.matches ?? false);
+  }
+
+  private onMotionChange = (event: MediaQueryListEvent): void => {
+    if (!event.matches || !this.cameraMove) return;
+    this.camera = this.cameraMove.to;
+    this.cameraMove = null;
+    this.requestRender();
+  };
+
   private moveToScene(scene: NarrativeScene, snap = false): void {
     const target = cameraForScene(this.project, scene, this.width, this.height);
-    if (snap || this.reduceMotion) {
+    if (snap || this.reducedMotion) {
       this.camera = target;
       this.cameraMove = null;
     } else {
@@ -117,6 +136,8 @@ export class AtlasRuntime {
   }
 
   private snapToCurrentScene(): void {
+    this.currentSceneId = this.controller.frame.scene.id;
+    if (this.currentMode === "story") this.controller.setLayers(this.controller.frame.scene.layerIds);
     this.camera = this.currentMode === "story"
       ? cameraForScene(this.project, this.controller.frame.scene, this.width, this.height)
       : cameraForProject(this.project, this.width, this.height);
@@ -126,7 +147,7 @@ export class AtlasRuntime {
 
   private render(): void {
     if (this.destroyed || !this.model) return;
-    const frame = this.controller.frame;
+    const frame = this.visibleFrame;
     const view = viewFromCamera(this.camera, this.width, this.height);
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.ctx.clearRect(0, 0, this.width, this.height);
@@ -138,7 +159,7 @@ export class AtlasRuntime {
       this.ctx.drawImage(layer, 0, 0, this.width, this.height);
     }
     drawDynamic(this.ctx, frame, this.model, view, this.theme);
-    this.frameHandler?.(frame);
+    this.frameHandler?.(this.visibleFrame);
     this.needsRender = false;
   }
 
@@ -159,7 +180,7 @@ export class AtlasRuntime {
     const moving = this.controller.playing || !!this.cameraMove;
     if (this.controller.playing) this.controller.advance(dt);
     if (this.cameraMove) {
-      const next = advanceCameraMove(this.cameraMove, dt, this.reduceMotion);
+      const next = advanceCameraMove(this.cameraMove, dt, this.reducedMotion);
       this.cameraMove = next.done ? null : next.move;
       this.camera = next.camera;
       this.needsRender = true;
@@ -229,7 +250,7 @@ export class AtlasRuntime {
     if (pointer.distance > POINTER_CLICK_THRESHOLD || !this.model) return;
     const view = viewFromCamera(this.camera, this.width, this.height);
     let nearest: { event: AtlasEvent; distance: number } | null = null;
-    for (const event of this.controller.frame.map.events) {
+    for (const event of this.visibleFrame.map.events) {
       const point = this.model.events.get(event.id)?.point;
       if (!point) continue;
       const [sx, sy] = toScreen(view, point[0], point[1]);
@@ -239,6 +260,7 @@ export class AtlasRuntime {
     if (nearest) this.onSelect?.(nearest.event);
   }
   get frame(): ControllerFrame { return this.controller.frame; }
+  get visibleFrame(): ControllerFrame { return filterFrame(this.controller.frame, { project: this.project }); }
   get duration(): number { return this.controller.duration; }
   get playing(): boolean { return this.controller.playing; }
   get mode(): "story" | "explore" { return this.currentMode; }
@@ -250,6 +272,7 @@ export class AtlasRuntime {
     this.model = null;
     this.pointer = null;
     cancelAnimationFrame(this.raf);
+    this.motionQuery?.removeEventListener("change", this.onMotionChange);
     this.raf = 0;
     this.controller.destroy();
     this.canvas.remove();

@@ -8,7 +8,15 @@ export function drawLabels(ctx: CanvasRenderingContext2D, frame: ControllerFrame
   ctx.save();
   ctx.font = `500 12px ${theme.font}`;
   ctx.textBaseline = "middle";
-  const candidates = frame.map.events.slice(-200).flatMap((event) => {
+  const candidates = [...model.places.values()].flatMap((place) => {
+    if (!place.point) return [];
+    const [x, y] = place.point;
+    const sx = view.tx + x * view.s;
+    const sy = view.ty - y * view.s;
+    if (sx < 0 || sy < 0 || sx > view.width || sy > view.height) return [];
+    return [{ x: sx, y: sy, text: place.name, width: ctx.measureText(place.name).width, height: 14 }];
+  });
+  candidates.push(...frame.map.events.slice(-200).flatMap((event) => {
     const projected = model.events.get(event.id);
     if (!projected?.point) return [];
     const [x, y] = projected.point;
@@ -16,7 +24,7 @@ export function drawLabels(ctx: CanvasRenderingContext2D, frame: ControllerFrame
     const sy = view.ty - y * view.s;
     if (sx < 0 || sy < 0 || sx > view.width || sy > view.height) return [];
     return [{ x: sx, y: sy, text: event.title, width: ctx.measureText(event.title).width, height: 14 }];
-  });
+  }));
   for (const label of layoutLabels(candidates, [[0, 0, view.width * 0.28, view.height * 0.25], [view.width * 0.72, 0, view.width * 0.28, view.height]], 80, [0, 0, view.width, view.height])) {
     ctx.textAlign = label.align;
     ctx.strokeStyle = theme.background;

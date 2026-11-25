@@ -3,8 +3,8 @@ import type { Layer } from "@event-atlas/schema";
 import type { RenderModel } from "./model.js";
 import type { ViewTransform } from "./view.js";
 import type { AtlasTheme } from "./theme.js";
-import { drawBasemap, drawRasterBasemap } from "./components/BasemapLayer.js";
-import { drawRegions } from "./components/RegionLayer.js";
+import { drawBasemap, drawBasemapAttribution, drawRasterBasemap } from "./components/BasemapLayer.js";
+import { drawRegionLegend, drawRegions } from "./components/RegionLayer.js";
 import { drawRoutes } from "./components/RouteLayer.js";
 import { drawPoints } from "./components/PointLayer.js";
 import { drawLabels } from "./components/LabelLayer.js";
@@ -22,11 +22,11 @@ function allows(layer: Layer, item: { type?: string; entityIds?: string[]; tags?
   return true;
 }
 
-function layersFor(frame: ControllerFrame, model: RenderModel, kind: Layer["kind"]): Layer[] {
+function layersFor(frame: ControllerFrame, model: Pick<RenderModel, "project">, kind: Layer["kind"]): Layer[] {
   return model.project.layers.filter((layer) => layer.kind === kind && frame.layerIds.includes(layer.id) && layer.visible !== false);
 }
 
-function filterFrame(frame: ControllerFrame, model: RenderModel): ControllerFrame {
+export function filterFrame(frame: ControllerFrame, model: Pick<RenderModel, "project">): ControllerFrame {
   const pointLayers = layersFor(frame, model, "points");
   const routeLayers = layersFor(frame, model, "routes");
   const regionLayers = layersFor(frame, model, "regions");
@@ -51,6 +51,7 @@ export function drawStatic(ctx: CanvasRenderingContext2D, frame: ControllerFrame
   drawBasemap(ctx, model, view, theme);
   drawRegions(ctx, visible, model, view, theme, layersFor(frame, model, "regions")[0]?.style);
   ctx.restore();
+  drawBasemapAttribution(ctx, model, view, theme);
 }
 
 export function drawDynamic(ctx: CanvasRenderingContext2D, frame: ControllerFrame, model: RenderModel, view: ViewTransform, theme: AtlasTheme): void {
@@ -60,6 +61,7 @@ export function drawDynamic(ctx: CanvasRenderingContext2D, frame: ControllerFram
   if (layersFor(frame, model, "routes").length) drawRoutes(ctx, visible, model, view, theme, layersFor(frame, model, "routes")[0]?.style);
   if (layersFor(frame, model, "points").length) drawPoints(ctx, visible, model, view, theme, layersFor(frame, model, "points")[0]?.style);
   ctx.restore();
+  drawRegionLegend(ctx, visible, view, theme);
   drawLabels(ctx, visible, model, view, theme);
   drawNarrativeOverlay(ctx, visible, view, theme);
 }

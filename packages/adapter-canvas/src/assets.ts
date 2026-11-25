@@ -15,10 +15,18 @@ const LOCAL_ASSET_ORIGIN = new URL(LOCAL_ASSET_BASE).origin;
 
 export function assertLocalAsset(src: string): void {
   const normalized = src.replace(/\\/g, "/");
+  // Match the browser's URL preprocessing before classifying the input. This
+  // closes leading C0/whitespace and embedded tab/newline scheme bypasses while
+  // leaving the original relative path available to the actual loader.
+  const canonical = normalized.replace(/[\u0000-\u0020]/g, "");
+  const explicit = /^(?:[a-z][a-z\d+.-]*:|\/\/|\/+[a-z][a-z\d+.-]*:)/i.test(canonical);
   let url: URL;
   try {
     url = new URL(normalized, LOCAL_ASSET_BASE);
   } catch {
+    throw new Error(`Asset must be local: ${src}`);
+  }
+  if (explicit && url.protocol !== "data:" && url.protocol !== "blob:") {
     throw new Error(`Asset must be local: ${src}`);
   }
   if (url.origin !== LOCAL_ASSET_ORIGIN && url.protocol !== "data:" && url.protocol !== "blob:") {

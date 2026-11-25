@@ -3,13 +3,18 @@ import type { AtlasController } from "@event-atlas/core";
 import { minimalProject, type AtlasProject } from "@event-atlas/schema";
 
 import { loadBasemap, type BasemapAsset } from "./assets.js";
+import { drawDynamic } from "./renderer.js";
 import { assertValidProject, createAtlas } from "./create-atlas.js";
 import { AtlasRuntime } from "./runtime.js";
 import type { AtlasEventName, AtlasInstance, CreateAtlasOptions } from "./types.js";
 import { installTestDom, keyEvent, TestElement, type TestEventTarget } from "../test/test-dom.js";
 
 vi.mock("./assets.js", () => ({ loadBasemap: vi.fn(), loadMedia: vi.fn() }));
-vi.mock("./renderer.js", () => ({ drawStatic: vi.fn(), drawDynamic: vi.fn() }));
+vi.mock("./renderer.js", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./renderer.js")>(),
+  drawStatic: vi.fn(),
+  drawDynamic: vi.fn(),
+}));
 
 class TestCanvas extends TestElement {
   width = 300;
@@ -67,6 +72,11 @@ beforeEach(() => {
   vi.stubGlobal("document", { activeElement: null, createElement });
   vi.stubGlobal("location", { search: "?debug" });
   vi.stubGlobal("ResizeObserver", TestResizeObserver);
+  vi.stubGlobal("Path2D", class {
+    moveTo() {}
+    lineTo() {}
+    closePath() {}
+  });
   vi.stubGlobal("requestAnimationFrame", vi.fn(() => 1));
   vi.stubGlobal("cancelAnimationFrame", vi.fn());
   vi.mocked(loadBasemap).mockResolvedValue(basemap);
@@ -155,6 +165,21 @@ describe("createAtlas integration", () => {
     expect(container.children).toHaveLength(0);
   });
 
+  test("rejects schema-valid structural errors before creating or appending DOM", () => {
+    const project = minimalProject();
+    project.places.push({ id: "alpha", name: "First", coords: [100, 30] });
+    project.places.push({ id: "alpha", name: "Duplicate", coords: [110, 40] });
+    const existing = new TestElement("span");
+    container.append(existing);
+    expect(() => assertValidProject(project)).not.toThrow();
+
+    expect(() => makeAtlas(project)).toThrow(/duplicated/);
+    expect(createElement).not.toHaveBeenCalled();
+    expect(loadBasemap).not.toHaveBeenCalled();
+    expect(TestResizeObserver.instances).toHaveLength(0);
+    expect(container.children).toEqual([existing]);
+  });
+
   test("assembles the runtime and UI and forwards public controls and getters", async () => {
     const project = selectableProject();
     const atlas = makeAtlas(project);
@@ -185,6 +210,49 @@ describe("createAtlas integration", () => {
     atlas.setMode("story");
     expect(atlas.mode).toBe("story");
     expect(element.querySelector('[data-action="mode"]')?.textContent).toBe("探索");
+  });
+
+  test("applies authored scene layers on entry and excludes hidden points from rendering and UI", async () => {
+    const project = selectableProject();
+    project.events.push({
+      id: "later-event",
+      time: "2020-07-01",
+      placeId: "center",
+      type: "moment",
+      title: "Later event",
+    });
+    project.routes.push({
+      id: "route",
+      mode: "line",
+      points: [
+        { time: "2020-01-01", coords: [0, 0] },
+        { time: "2020-12-31", coords: [100, 100] },
+      ],
+    });
+    project.layers.push({ id: "routes", kind: "routes", from: "routes" });
+    project.story = {
+      scenes: [
+        { id: "routes-only", from: "2020-01-01", to: "2020-06-30", layers: ["routes"], durationSeconds: 1 },
+        { id: "points-only", from: "2020-07-01", to: "2020-12-31", layers: ["points"], durationSeconds: 1 },
+      ],
+    };
+    const atlas = makeAtlas(project, { mode: "story" });
+    await atlas.ready;
+
+    expect(atlas.frame.layerIds).toEqual(["routes"]);
+    expect(debugHook().renderOnce).toBeTypeOf("function");
+    debugHook().renderOnce();
+    const initialFrame = vi.mocked(drawDynamic).mock.calls.at(-1)?.[1];
+    expect(initialFrame?.map.events).toEqual([]);
+    expect(initialFrame?.map.routes).toHaveLength(1);
+    expect(root().querySelector('[data-role="events"]')?.querySelectorAll("button")).toEqual([]);
+
+    debugHook().controller.seekProject("2020-07-01");
+
+    expect(atlas.frame.layerIds).toEqual(["points"]);
+    debugHook().renderOnce();
+    expect(root().querySelector('[data-role="events"]')?.textContent).toContain("Center event");
+    expect(root().querySelector('[data-role="events"]')?.textContent).toContain("Later event");
   });
 
   test("observes the root and routes resize notifications to the runtime", async () => {

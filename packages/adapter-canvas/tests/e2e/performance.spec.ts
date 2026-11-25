@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { AtlasController } from "@event-atlas/core";
 import type { AtlasProject } from "@event-atlas/schema";
+import type { AtlasInstance } from "../../src/types.js";
 
 interface AtlasDebug {
   runtime: { canvas: HTMLCanvasElement };
@@ -85,12 +86,54 @@ test("10,000-event project completes warm-up and 60 measured renders", async ({ 
       },
       magnitude: 1 + index % 5,
     }));
+    project.routes = [{
+      id: "perf-route",
+      mode: "flow",
+      entityId: "org",
+      points: Array.from({ length: 1_000 }, (_, index) => {
+        const fraction = index / 999;
+        return {
+          time: new Date(start + Math.floor(fraction * (end - start))).toISOString(),
+          coords: [
+            minX + fraction * (maxX - minX),
+            minY + (0.5 + Math.sin(fraction * Math.PI * 12) * 0.35) * (maxY - minY),
+          ] as [number, number],
+        };
+      }),
+      sourceIds: ["demo"],
+    }];
+    project.regions = Array.from({ length: 30 }, (_, index) => {
+      const column = index % 6;
+      const row = Math.floor(index / 6);
+      const x0 = minX + column * (maxX - minX) / 6;
+      const x1 = minX + (column + 1) * (maxX - minX) / 6;
+      const y0 = minY + row * (maxY - minY) / 5;
+      const y1 = minY + (row + 1) * (maxY - minY) / 5;
+      return {
+        id: `perf-region-${index}`,
+        geometry: {
+          type: "Polygon",
+          coordinates: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]],
+        },
+        scale: { type: "categorical", stops: [{ value: "low", color: "#2f6f4f" }, { value: "high", color: "#b23a48" }] },
+        states: [
+          { time: project.time.start, value: "low", label: `Region ${index} low` },
+          { time: project.time.end, value: "high", label: `Region ${index} high` },
+        ],
+        sourceIds: ["demo"],
+      };
+    });
+    project.layers = [
+      { id: "regions-main", kind: "regions", from: "regions" },
+      { id: "routes-main", kind: "routes", from: "routes" },
+      { id: "points-main", kind: "points", from: "events" },
+    ];
 
     const host = document.createElement("div");
     host.id = "performance-host";
     host.style.cssText = "position:fixed;inset:0;width:100%;height:100%";
     document.body.append(host);
-    const atlas = createAtlas(host, { project, controls: false, reduceMotion: true });
+    const atlas = createAtlas(host, { project, controls: false, reduceMotion: true }) as AtlasInstance;
     await atlas.ready;
     const debug = (window as unknown as { __atlasDebug: AtlasDebug }).__atlasDebug;
     debug.controller.seek(debug.controller.duration);
@@ -102,16 +145,39 @@ test("10,000-event project completes warm-up and 60 measured renders", async ({ 
       debug.renderOnce();
       samples.push(performance.now() - before);
     }
-    const visibleEvents = debug.controller.frame.map.events.length;
+    const visibleEvents = atlas.visibleFrame.map.events.length;
+    const visibleRoutes = atlas.visibleFrame.map.routes.length;
+    const visibleRoutePoints = atlas.visibleFrame.map.routes.reduce((sum, state) => sum + state.route.points.length, 0);
+    const visibleRegions = atlas.visibleFrame.map.regions.length;
     const eventCount = project.events.length;
+    const routePointCount = project.routes.reduce((sum, route) => sum + route.points.length, 0);
+    const regionSeriesCount = project.regions.length;
+    const minimumRegionStates = Math.min(...project.regions.map((region) => region.states.length));
     const canvas = { width: debug.runtime.canvas.width, height: debug.runtime.canvas.height };
     atlas.destroy();
     host.remove();
-    return { samples, visibleEvents, eventCount, canvas };
+    return {
+      samples,
+      visibleEvents,
+      visibleRoutes,
+      visibleRoutePoints,
+      visibleRegions,
+      eventCount,
+      routePointCount,
+      regionSeriesCount,
+      minimumRegionStates,
+      canvas,
+    };
   });
 
   expect(result.eventCount).toBe(10_000);
   expect(result.visibleEvents).toBe(10_000);
+  expect(result.routePointCount).toBe(1_000);
+  expect(result.visibleRoutes).toBe(1);
+  expect(result.visibleRoutePoints).toBe(1_000);
+  expect(result.regionSeriesCount).toBe(30);
+  expect(result.visibleRegions).toBe(30);
+  expect(result.minimumRegionStates).toBeGreaterThanOrEqual(2);
   expect(result.canvas.width).toBeGreaterThan(0);
   expect(result.canvas.height).toBeGreaterThan(0);
   expect(result.samples).toHaveLength(60);
@@ -119,9 +185,13 @@ test("10,000-event project completes warm-up and 60 measured renders", async ({ 
   const sorted = [...result.samples].sort((left, right) => left - right);
   const p95 = sorted[Math.ceil(sorted.length * 0.95) - 1]!;
   const median = sorted[Math.floor(sorted.length / 2)]!;
-  console.log("[performance] 10k events:", JSON.stringify({
+  console.log("[performance] combined 10k events + 1k route points + 30 regions:", JSON.stringify({
     renders: result.samples.length,
     visibleEvents: result.visibleEvents,
+    visibleRoutes: result.visibleRoutes,
+    visibleRoutePoints: result.visibleRoutePoints,
+    visibleRegions: result.visibleRegions,
+    minimumRegionStates: result.minimumRegionStates,
     medianMs: median,
     p95Ms: p95,
     minMs: sorted[0],
