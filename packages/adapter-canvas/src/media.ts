@@ -2,27 +2,51 @@ import type { AtlasEvent, AtlasProject } from "@event-atlas/schema";
 
 import { loadMedia } from "./assets.js";
 
-export async function showMediaCard(container: HTMLElement, event: AtlasEvent, project: AtlasProject): Promise<void> {
-  container.replaceChildren();
+function isSafeSourceUrl(value: string): boolean {
+  if (!value.trim()) return false;
+  try {
+    const url = new URL(value, "https://event-atlas.invalid/");
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export async function showMediaCard(
+  container: HTMLElement,
+  event: AtlasEvent,
+  project: AtlasProject,
+  selection?: { current: number },
+): Promise<void> {
+  const version = selection?.current;
+  const content = document.createElement("div");
   const title = document.createElement("h3");
   title.textContent = event.title;
   title.tabIndex = -1;
-  container.append(title);
+  content.append(title);
   if (event.summary) {
     const summary = document.createElement("p");
     summary.textContent = event.summary;
-    container.append(summary);
+    content.append(summary);
   }
   const media = event.media?.[0];
   if (media) {
-    const element = await loadMedia(media);
-    element.className = "event-atlas-media";
-    container.append(element);
+    try {
+      const element = await loadMedia(media);
+      element.className = "event-atlas-media";
+      content.append(element);
+    } catch {
+      const error = document.createElement("p");
+      error.className = "event-atlas-media-error";
+      error.setAttribute("role", "alert");
+      error.textContent = "媒体加载失败，请稍后重试。";
+      content.append(error);
+    }
     if (media.credit) {
       const credit = document.createElement("p");
       credit.className = "event-atlas-credit";
       credit.textContent = media.credit;
-      container.append(credit);
+      content.append(credit);
     }
   }
   const sources = (event.sourceIds ?? []).flatMap((id) => {
@@ -34,17 +58,21 @@ export async function showMediaCard(container: HTMLElement, event: AtlasEvent, p
     list.className = "event-atlas-sources";
     for (const source of sources) {
       const item = document.createElement("li");
-      if (source.url) {
+      if (source.url && isSafeSourceUrl(source.url)) {
         const link = document.createElement("a");
         link.href = source.url;
         link.target = "_blank";
         link.rel = "noreferrer";
         link.textContent = source.title;
         item.append(link);
-      } else item.textContent = source.title;
+      } else {
+        item.textContent = source.url ? `${source.title} (${source.url})` : source.title;
+      }
       list.append(item);
     }
-    container.append(list);
+    content.append(list);
   }
+  if (selection && selection.current !== version) return;
+  container.replaceChildren(...content.childNodes);
   container.hidden = false;
 }

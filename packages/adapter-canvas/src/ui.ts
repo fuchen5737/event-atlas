@@ -157,7 +157,7 @@ export function createUI(
 
   let previousEventIds: string[] | null = null;
   let previousSceneId: string | null = null;
-  let selectionVersion = 0;
+  const selection = { current: 0 };
   const eventCleanups: Array<() => void> = [];
 
   function rebuildEvents(visible: AtlasEvent[]): void {
@@ -182,8 +182,8 @@ export function createUI(
   function sync(frame: ControllerFrame): void {
     if (destroyed) return;
     play.textContent = runtime.playing ? "暂停" : "播放";
-    range.value = String(frame.presentationTime);
     range.max = String(runtime.duration);
+    range.value = String(frame.presentationTime);
     time.textContent = `${formatTime(frame.presentationTime)} / ${formatTime(runtime.duration)} 秒`;
     mode.textContent = runtime.mode === "story" ? "探索" : "故事";
 
@@ -200,9 +200,9 @@ export function createUI(
 
   function showSelection(event: AtlasEvent): void {
     if (destroyed) return;
-    const version = ++selectionVersion;
-    void showMediaCard(card, event, project).then(() => {
-      if (!destroyed && version === selectionVersion) {
+    const version = ++selection.current;
+    void showMediaCard(card, event, project, selection).then(() => {
+      if (!destroyed && version === selection.current) {
         card.querySelector<HTMLHeadingElement>("h3")?.focus();
       }
     });
@@ -216,7 +216,7 @@ export function createUI(
 
   listen<KeyboardEvent>(window, "keydown", (event) => {
     const target = event.target;
-    if (target instanceof Element && target.closest('input, button, select, textarea, [contenteditable]:not([contenteditable="false"])')) return;
+    if (target instanceof Element && target.closest('summary, a, button, input, select, textarea, [contenteditable]:not([contenteditable="false"])')) return;
 
     let handled = true;
     if (event.code === "Space" || event.key === " ") {
@@ -231,7 +231,7 @@ export function createUI(
     } else if (event.key === "End") {
       runtime.seek(runtime.duration);
     } else if (event.key === "Escape") {
-      selectionVersion += 1;
+      selection.current += 1;
       card.hidden = true;
     } else {
       handled = false;
@@ -249,6 +249,7 @@ export function createUI(
     setMode,
     destroy() {
       if (destroyed) return;
+      selection.current += 1;
       for (const cleanup of eventCleanups.splice(0).reverse()) cleanup();
       controls.remove();
       live.remove();

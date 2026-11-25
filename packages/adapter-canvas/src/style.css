@@ -23,12 +23,12 @@
 .event-atlas-controls {
   position: absolute;
   left: 50%;
-  bottom: 18px;
+  bottom: calc(18px + env(safe-area-inset-bottom));
   z-index: 3;
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: calc(100% - 32px);
+  max-width: calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right) - 32px);
   padding: 8px 10px;
   border: 1px solid rgba(205, 220, 232, 0.2);
   border-radius: 10px;
@@ -86,16 +86,16 @@
 
 .event-atlas-data {
   position: absolute;
-  left: 16px;
-  bottom: 72px;
+  left: calc(16px + env(safe-area-inset-left));
+  bottom: calc(72px + env(safe-area-inset-bottom));
   z-index: 3;
-  max-width: min(360px, calc(100% - 32px));
+  max-width: min(360px, calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right) - 32px));
   color: var(--atlas-muted);
   font-size: 12px;
 }
 
 .event-atlas-data[open] {
-  max-height: 45vh;
+  max-height: min(45vh, calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 72px));
   overflow: auto;
   padding: 10px;
   border: 1px solid rgba(205, 220, 232, 0.18);
@@ -121,11 +121,11 @@
 
 .event-atlas-media-card {
   position: absolute;
-  top: 16px;
-  right: 16px;
+  top: calc(16px + env(safe-area-inset-top));
+  right: calc(16px + env(safe-area-inset-right));
   z-index: 4;
-  width: min(360px, calc(100% - 32px));
-  max-height: calc(100% - 100px);
+  width: min(360px, calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right) - 32px));
+  max-height: calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 100px);
   overflow: auto;
   padding: 14px;
   border: 1px solid rgba(205, 220, 232, 0.22);
@@ -173,7 +173,7 @@
 
 @media (max-width: 680px) {
   .event-atlas-controls {
-    bottom: 10px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
     gap: 6px;
     padding: 7px;
   }
@@ -187,13 +187,13 @@
   }
 
   .event-atlas-data {
-    left: 10px;
-    bottom: 62px;
+    left: calc(10px + env(safe-area-inset-left));
+    bottom: calc(62px + env(safe-area-inset-bottom));
   }
 
   .event-atlas-media-card {
-    top: 10px;
-    right: 10px;
+    top: calc(10px + env(safe-area-inset-top));
+    right: calc(10px + env(safe-area-inset-right));
   }
 }
 
