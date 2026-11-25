@@ -3,7 +3,7 @@ import type { Layer } from "@event-atlas/schema";
 import type { RenderModel } from "./model.js";
 import type { ViewTransform } from "./view.js";
 import type { AtlasTheme } from "./theme.js";
-import { drawBasemap } from "./components/BasemapLayer.js";
+import { drawBasemap, drawRasterBasemap } from "./components/BasemapLayer.js";
 import { drawRegions } from "./components/RegionLayer.js";
 import { drawRoutes } from "./components/RouteLayer.js";
 import { drawPoints } from "./components/PointLayer.js";
@@ -44,6 +44,9 @@ function filterFrame(frame: ControllerFrame, model: RenderModel): ControllerFram
 export function drawStatic(ctx: CanvasRenderingContext2D, frame: ControllerFrame, model: RenderModel, view: ViewTransform, theme: AtlasTheme): void {
   const visible = filterFrame(frame, model);
   ctx.save();
+  ctx.fillStyle = theme.sea;
+  ctx.fillRect(0, 0, view.width, view.height);
+  drawRasterBasemap(ctx, model, view);
   ctx.transform(view.s, 0, 0, -view.s, view.tx, view.ty);
   drawBasemap(ctx, model, view, theme);
   drawRegions(ctx, visible, model, view, theme, layersFor(frame, model, "regions")[0]?.style);

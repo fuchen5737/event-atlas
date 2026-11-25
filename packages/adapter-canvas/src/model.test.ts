@@ -127,8 +127,19 @@ describe("buildRenderModel", () => {
     const bbox: [number, number, number, number] = [0, 0, 10, 20];
     const rasterModel = buildRenderModel(project, { kind: "raster", image, bbox });
     expect(rasterModel.raster).toBe(image);
-    expect(rasterModel.rasterBBox).toBe(bbox);
+    expect(rasterModel.rasterBBox).toEqual(bbox);
     expect(rasterModel.basemapPaths).toEqual([]);
+  });
+
+  test.each([
+    { projection: "mercator" as const, expected: [70, 15.174343033465991, 140, 66.13276848995453] },
+    { projection: "albers" as const, expected: [-0.6014028629815785, -0.24076407464227478, 0.6014028629815782, 0.41317975610891844] },
+  ])("projects geographic raster bboxes under $projection", ({ projection, expected }) => {
+    const project = minimalProject();
+    project.map.projection = projection;
+    const image = {} as HTMLImageElement;
+    const model = buildRenderModel(project, { kind: "raster", image, bbox: [70, 15, 140, 55] });
+    expected.forEach((coordinate, index) => expect(model.rasterBBox?.[index]).toBeCloseTo(coordinate, 10));
   });
 
   test("rejects coordinates whose projection is not finite", () => {

@@ -17,7 +17,7 @@ export function drawLabels(ctx: CanvasRenderingContext2D, frame: ControllerFrame
     if (sx < 0 || sy < 0 || sx > view.width || sy > view.height) return [];
     return [{ x: sx, y: sy, text: event.title, width: ctx.measureText(event.title).width, height: 14 }];
   });
-  for (const label of layoutLabels(candidates, [[0, 0, view.width * 0.28, view.height * 0.25], [view.width * 0.72, 0, view.width * 0.28, view.height]], 80)) {
+  for (const label of layoutLabels(candidates, [[0, 0, view.width * 0.28, view.height * 0.25], [view.width * 0.72, 0, view.width * 0.28, view.height]], 80, [0, 0, view.width, view.height])) {
     ctx.textAlign = label.align;
     ctx.strokeStyle = theme.background;
     ctx.lineWidth = 3;

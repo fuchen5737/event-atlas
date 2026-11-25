@@ -1,4 +1,4 @@
-import { parseTime, projectPoint, type BBox } from "@event-atlas/core";
+import { parseTime, projectBBox, projectPoint, type BBox } from "@event-atlas/core";
 import type { AtlasEvent, AtlasProject, Geometry, RegionSeries, Route } from "@event-atlas/schema";
 
 import type { BasemapAsset } from "./assets.js";
@@ -214,7 +214,7 @@ export function buildRenderModel(
   const model: RenderModel = { project, places, events, routes, regions, basemapPaths };
   if (basemap.kind === "raster") {
     model.raster = basemap.image;
-    model.rasterBBox = assertFiniteBBox(basemap.bbox);
+    model.rasterBBox = assertFiniteBBox(projectBBox(project.map, basemap.bbox));
   }
   return model;
 }
