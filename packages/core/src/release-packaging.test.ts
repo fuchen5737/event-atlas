@@ -10,6 +10,7 @@ for (const name of ["schema", "core"]) {
     engines?: { node?: string };
     files?: string[];
     prepack?: string;
+    scripts?: { prepack?: string };
   };
 
   describe(`${name} release packaging`, () => {
@@ -21,6 +22,7 @@ for (const name of ["schema", "core"]) {
 
     test("builds before packing and ships license files", () => {
       expect(manifest.prepack).toBe("npm run build");
+      expect(manifest.scripts?.prepack).toBe("npm run build");
       expect(existsSync(new URL("LICENSE", dir))).toBe(true);
       expect(existsSync(new URL("NOTICE", dir))).toBe(true);
     });
