@@ -16,3 +16,12 @@ export {
   type RegionState,
   type RouteState,
 } from "./state.js";
+export {
+  buildNarrative,
+  narrativeAt,
+  presentationTimeForProject,
+  type NarrativeMoment,
+  type NarrativeOptions,
+  type NarrativePlan,
+  type NarrativeScene,
+} from "./narrative.js";
