@@ -157,6 +157,7 @@ dist/
 coverage/
 .DS_Store
 *.log
+.superpowers/
 ```
 
 - [ ] **Step 3: Add the license and core package metadata**
