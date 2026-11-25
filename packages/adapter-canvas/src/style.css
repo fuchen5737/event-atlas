@@ -1,0 +1,206 @@
+.event-atlas-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 320px;
+  overflow: hidden;
+  background: #05090d;
+  color: #eef3f6;
+  font-family: system-ui, -apple-system, "PingFang SC", sans-serif;
+  --atlas-accent: #e8b45c;
+  --atlas-panel: rgba(4, 9, 14, 0.88);
+  --atlas-text: #eef3f6;
+  --atlas-muted: rgba(205, 220, 232, 0.68);
+}
+
+.event-atlas-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.event-atlas-controls {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 32px);
+  padding: 8px 10px;
+  border: 1px solid rgba(205, 220, 232, 0.2);
+  border-radius: 10px;
+  background: var(--atlas-panel);
+  transform: translateX(-50%);
+  backdrop-filter: blur(8px);
+}
+
+.event-atlas-controls button,
+.event-atlas-data summary {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid rgba(205, 220, 232, 0.22);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--atlas-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.event-atlas-controls button:hover,
+.event-atlas-data summary:hover {
+  border-color: var(--atlas-accent);
+}
+
+.event-atlas-controls button:focus-visible,
+.event-atlas-controls input:focus-visible,
+.event-atlas-data summary:focus-visible,
+.event-atlas-data button:focus-visible,
+.event-atlas-media-card a:focus-visible {
+  outline: 2px solid var(--atlas-accent);
+  outline-offset: 2px;
+}
+
+.event-atlas-controls input[type="range"] {
+  width: min(38vw, 320px);
+  accent-color: var(--atlas-accent);
+}
+
+.event-atlas-controls output {
+  min-width: 70px;
+  color: var(--atlas-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.event-atlas-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.event-atlas-data {
+  position: absolute;
+  left: 16px;
+  bottom: 72px;
+  z-index: 3;
+  max-width: min(360px, calc(100% - 32px));
+  color: var(--atlas-muted);
+  font-size: 12px;
+}
+
+.event-atlas-data[open] {
+  max-height: 45vh;
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid rgba(205, 220, 232, 0.18);
+  border-radius: 8px;
+  background: var(--atlas-panel);
+}
+
+.event-atlas-data ol {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding-left: 20px;
+}
+
+.event-atlas-data button {
+  border: 0;
+  background: transparent;
+  color: var(--atlas-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.event-atlas-media-card {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 4;
+  width: min(360px, calc(100% - 32px));
+  max-height: calc(100% - 100px);
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid rgba(205, 220, 232, 0.22);
+  border-radius: 10px;
+  background: var(--atlas-panel);
+  box-shadow: 0 16px 50px rgba(0, 0, 0, 0.35);
+}
+
+.event-atlas-media-card[hidden] {
+  display: none;
+}
+
+.event-atlas-media-card h3 {
+  margin: 0 0 8px;
+  color: var(--atlas-text);
+  font-size: 18px;
+}
+
+.event-atlas-media-card p {
+  margin: 8px 0;
+  color: var(--atlas-muted);
+  line-height: 1.55;
+}
+
+.event-atlas-media {
+  display: block;
+  width: 100%;
+  max-height: 240px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.event-atlas-credit {
+  font-size: 11px;
+}
+
+.event-atlas-sources {
+  margin: 10px 0 0;
+  padding-left: 18px;
+}
+
+.event-atlas-sources a {
+  color: var(--atlas-accent);
+}
+
+@media (max-width: 680px) {
+  .event-atlas-controls {
+    bottom: 10px;
+    gap: 6px;
+    padding: 7px;
+  }
+
+  .event-atlas-controls input[type="range"] {
+    width: 34vw;
+  }
+
+  .event-atlas-controls output {
+    display: none;
+  }
+
+  .event-atlas-data {
+    left: 10px;
+    bottom: 62px;
+  }
+
+  .event-atlas-media-card {
+    top: 10px;
+    right: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .event-atlas-controls,
+  .event-atlas-media-card,
+  .event-atlas-data {
+    scroll-behavior: auto;
+  }
+}

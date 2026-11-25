@@ -5,3 +5,6 @@ export { assertLocalAsset, loadBasemap, loadMedia, type BasemapAsset } from "./a
 export { DEFAULT_THEME, resolveTheme, colorForValue, type AtlasTheme } from "./theme.js";
 export { drawFrame, drawStatic, drawDynamic } from "./renderer.js";
 export { AtlasRuntime, type RuntimeOptions } from "./runtime.js";
+import "./style.css";
+export { createUI, type UIHandle } from "./ui.js";
+export { showMediaCard } from "./media.js";
