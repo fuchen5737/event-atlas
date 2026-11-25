@@ -17,6 +17,14 @@ export {
   type RouteState,
 } from "./state.js";
 export {
+  advanceCameraMove,
+  createCameraMove,
+  targetCamera,
+  type CameraMove,
+  type CameraMoveResult,
+  type CameraState,
+} from "./camera.js";
+export {
   buildNarrative,
   narrativeAt,
   presentationTimeForProject,
