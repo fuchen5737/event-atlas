@@ -55,7 +55,7 @@ requestAnimationFrame(tick);
 - `controller.frame` is one shared snapshot: the getter and the `timechange` / `scenechange` payloads return the same object until the next write. Its fields are `readonly` in TypeScript; change state through the controller's methods, never by mutating a frame.
 - `frame.layerIds` is a fresh array on every read, so do not rely on `frame.layerIds === frame.layerIds`.
 - `setLayers(ids)` replaces the visible set. There is no dedicated layer event, so the current frame is re-emitted as `timechange`.
-- `seekProject(time)` seeks to the nearest moment the plan shows for that project time. When authored scenes overlap, that is not necessarily the exact date requested. An unparseable time throws `AtlasTimeError` and leaves the controller exactly as it was.
+- `seekProject(time)` seeks to the nearest moment the plan shows for that project time and pauses playback, so call `play()` again to resume. When authored scenes overlap, that is not necessarily the exact date requested. An unparseable time throws `AtlasTimeError` and leaves the controller exactly as it was, still playing if it was.
 - `advance(dt)` ignores a non-finite or non-positive `dt`, and a paused controller ignores it entirely. `play()` at the end rewinds to the start. `seek(±Infinity)` clamps to the ends; `seek(NaN)` is a no-op.
 - `ControllerOptions.reduceMotion` is accepted but not read by the controller. Reduced motion applies to camera transitions (`advanceCameraMove`), which a renderer adapter drives; passing it changes nothing about controller playback.
 
@@ -67,9 +67,9 @@ requestAnimationFrame(tick);
 
 ## Determinism
 
-`stateAt(index, projectTime)` and the narrative/camera functions depend only on their arguments. Calling them twice with the same values returns the same result.
+`stateAt(index, projectTime)` and the narrative/camera functions depend only on their arguments. Calling them twice with the same values returns equal values, not the same object.
 
-`indexProject(project)` is the one-time validation and indexing step: it rejects duplicate place, entity, route and region ids, unknown references, routes with fewer than two points, and unsorted timestamps with `AtlasDataError`, and its output is treated as immutable afterwards. Invalid project files are reported by `validateProject` as `{ ok: false, errors }` rather than thrown.
+`indexProject(project)` is the one-time validation and indexing step: it sorts events for you, but rejects duplicate place, entity, route and region ids, unknown references, routes with fewer than two points, and unsorted route points or region states with `AtlasDataError`; its output is treated as immutable afterwards. Invalid project files are reported by `validateProject` as `{ ok: false, errors }` rather than thrown.
 
 ## What is not here yet
 
