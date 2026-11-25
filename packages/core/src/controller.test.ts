@@ -231,23 +231,46 @@ describe("controller lifecycle", () => {
     const controller = createController(projectWithEvents());
     controller.seek(1);
     const before = controller.frame.presentationTime;
+    const beforeScene = controller.frame.scene.id;
     controller.destroy();
 
     expect(() => {
+      // `pause()` is already stopped here (destroy stopped playback), so it is
+      // unobservable even without its guard; it is only checked for throwing.
+      // It runs before `play()` so it cannot mask the guard on `play()`.
+      controller.pause();
       controller.play();
       controller.advance(1);
-      controller.pause();
       controller.seek(0);
       controller.seekProject("2020-01-10");
-      controller.setLayers(["points-main"]);
+      // An empty selection is not what the controller holds, so this would
+      // clear `layerIds` if `setLayers` were not destroyed-guarded.
+      controller.setLayers([]);
       controller.on("timechange", () => {})();
       controller.destroy();
     }).not.toThrow();
 
-    expect(controller.playing).toBe(false);
-    expect(controller.frame.presentationTime).toBe(before);
-    expect(controller.frame.layerIds).toEqual(["points-main"]);
+    expect(controller.playing).toBe(false); // play() would have set this true
+    expect(controller.frame.presentationTime).toBe(before); // seek(0)/seekProject would move it
+    expect(controller.frame.layerIds).toEqual(["points-main"]); // setLayers([]) would empty it
+    expect(controller.frame.scene.id).toBe(beforeScene);
     expect(Number.isFinite(controller.frame.projectTime)).toBe(true);
+  });
+
+  test("a playstatechange handler that destroys during seekProject stops the seek", () => {
+    const controller = createController(projectWithEvents());
+    controller.play();
+    controller.advance(0.5);
+    const before = controller.frame;
+
+    // The pause inside seekProject emits playstatechange; destroying there must
+    // stop the seek before it writes time or emits a timechange.
+    controller.on("playstatechange", () => controller.destroy());
+
+    expect(() => controller.seekProject("2021-01-01")).not.toThrow();
+    expect(controller.playing).toBe(false);
+    expect(controller.frame).toBe(before);
+    expect(controller.frame.presentationTime).toBe(before.presentationTime);
   });
 
   test("a handler registered after destroy never fires", () => {
@@ -257,6 +280,44 @@ describe("controller lifecycle", () => {
     controller.on("timechange", handler);
     controller.setLayers([]);
     expect(handler).not.toHaveBeenCalled();
+  });
+});
+
+describe("controller frames are snapshots", () => {
+  test("the getter returns the same object that event payloads receive", () => {
+    const controller = createController(projectWithEvents());
+    const payloads: unknown[] = [];
+    controller.on("timechange", (payload) => payloads.push(payload));
+    controller.on("scenechange", (payload) => payloads.push(payload));
+
+    controller.seek(1);
+    const frame = controller.frame;
+    expect(payloads.length).toBeGreaterThan(0);
+    for (const payload of payloads) expect(payload).toBe(frame);
+
+    payloads.length = 0;
+    controller.setLayers(["points-main"]);
+    expect(payloads).toHaveLength(1);
+    expect(payloads[0]).toBe(controller.frame);
+
+    controller.destroy();
+  });
+
+  test("mutating a returned layerIds array does not change controller state", () => {
+    const controller = createController(projectWithEvents());
+    controller.setLayers(["points-main"]);
+
+    const frame = controller.frame;
+    frame.layerIds.push("injected");
+    frame.layerIds.length = 0;
+
+    expect(controller.frame.layerIds).toEqual(["points-main"]);
+
+    // A fresh write must not inherit the mutation either.
+    controller.seek(1);
+    expect(controller.frame.layerIds).toEqual(["points-main"]);
+
+    controller.destroy();
   });
 });
 

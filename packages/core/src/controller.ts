@@ -16,20 +16,24 @@ export type Unsubscribe = () => void;
 
 export interface ControllerOptions {
   /**
-   * Reserved for camera transitions, which live outside this controller (see
-   * `camera.ts`). The controller publishes it unchanged so the adapter layer can
-   * read one options object; it does not alter playback here.
+   * Not read by this controller: reduced motion only affects camera transitions,
+   * which the adapter drives (see `camera.ts`). It is accepted so a caller can
+   * pass one options object to both the controller and the adapter.
    */
   reduceMotion?: boolean;
   narrative?: NarrativeOptions;
 }
 
+/**
+ * A snapshot of the playhead that is also handed to event handlers as their payload.
+ * Do not mutate it: change the controller through its methods instead.
+ */
 export interface ControllerFrame {
-  presentationTime: number;
-  projectTime: number;
-  scene: NarrativeScene;
-  map: MapSnapshot;
-  layerIds: string[];
+  readonly presentationTime: number;
+  readonly projectTime: number;
+  readonly scene: NarrativeScene;
+  readonly map: MapSnapshot;
+  readonly layerIds: string[];
 }
 
 export interface AtlasController {
@@ -39,6 +43,10 @@ export interface AtlasController {
   play(): void;
   pause(): void;
   seek(seconds: number): void;
+  /**
+   * Seeks to the nearest moment the plan shows for the given project time, which
+   * with overlapping authored scenes is not necessarily the exact date asked for.
+   */
   seekProject(time: string | number): void;
   setLayers(ids: string[]): void;
   on(event: ControllerEvent, handler: (payload: unknown) => void): Unsubscribe;
@@ -79,14 +87,20 @@ export function createController(project: AtlasProject, options: ControllerOptio
 
   function buildFrame(): ControllerFrame {
     const moment = narrativeAt(plan, presentationTime);
+    // The selection is captured once per frame; the getter below copies it on
+    // every read.
+    const selection = [...layerIds];
     return {
       presentationTime,
       projectTime: moment.projectTime,
       scene: moment.scene,
       map: stateAt(index, moment.projectTime),
-      // Copied, not aliased: a listener that mutates a payload must not be able
-      // to change the controller's own layer selection.
-      layerIds: [...layerIds],
+      // Copied on read, not aliased: the frame object is shared with event
+      // payloads, so a listener that mutates `payload.layerIds` must not change
+      // the controller's selection nor what the next reader sees.
+      get layerIds(): string[] {
+        return [...selection];
+      },
     };
   }
 
@@ -154,6 +168,9 @@ export function createController(project: AtlasProject, options: ControllerOptio
       // leave the controller exactly as it was, still playing if it was.
       const target = presentationTimeForProject(plan, parseTime(time));
       setPlaying(false);
+      // The pause emits `playstatechange`, and a listener may destroy the
+      // controller; do not write the playhead or emit afterwards.
+      if (destroyed) return;
       setTime(target);
     },
     setLayers(ids) {
