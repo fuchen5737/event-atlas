@@ -1,0 +1,16 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "简化演示几何（非历史边界）",
+        "description": "Demo geometry only; not a historical boundary claim."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[73,18],[90,20],[105,18],[120,22],[135,28],[132,42],[124,50],[110,54],[95,50],[82,45],[73,35],[73,18]]]
+      }
+    }
+  ]
+}

@@ -1,0 +1,119 @@
+{
+  "id": "war-demo",
+  "version": 1,
+  "title": "近代战事演示",
+  "summary": "简化演示几何仅作示意，并非历史边界，本演示也不是完整的历史地图集。",
+  "time": { "start": "1931-09-18", "end": "1945-09-09" },
+  "map": {
+    "bbox": [73, 18, 135, 54],
+    "projection": "albers",
+    "basemap": { "kind": "geojson", "src": "data/basemap.geojson", "attribution": "Event Atlas 简化演示几何（非历史边界）" }
+  },
+  "entities": [
+    { "id": "gov", "name": "中国政府军", "kind": "military", "color": "#4ea1ff" },
+    { "id": "jp", "name": "日本军队", "kind": "military", "color": "#d56a61" }
+  ],
+  "places": [
+    { "id": "mukden", "name": "奉天", "coords": [123.43, 41.80] },
+    { "id": "shanghai", "name": "上海", "coords": [121.47, 31.23] },
+    { "id": "wanping", "name": "宛平", "coords": [116.22, 39.85] },
+    { "id": "nanjing", "name": "南京", "coords": [118.78, 32.06] },
+    { "id": "taierzhuang", "name": "台儿庄", "coords": [117.73, 34.56] },
+    { "id": "wuhan", "name": "武汉", "coords": [114.30, 30.55] },
+    { "id": "chongqing", "name": "重庆", "coords": [106.55, 29.56] }
+  ],
+  "events": [
+    { "id": "w-01", "time": "1931-09-18", "placeId": "mukden", "type": "battle", "title": "九一八事变", "summary": "编辑演示文本：本事件用于展示时间轴上的奉天节点。", "entityIds": ["jp"], "magnitude": 3, "sourceIds": ["demo-war"] },
+    { "id": "w-02", "time": "1932-01-28", "placeId": "shanghai", "type": "battle", "title": "一·二八淞沪抗战", "summary": "编辑演示文本：本事件用于展示时间轴上的上海节点。", "entityIds": ["gov"], "magnitude": 2, "sourceIds": ["demo-war"] },
+    { "id": "w-03", "time": "1937-07-07", "placeId": "wanping", "type": "battle", "title": "卢沟桥事变", "summary": "编辑演示文本：本事件用于展示时间轴上的宛平节点。", "entityIds": ["jp"], "magnitude": 3, "sourceIds": ["demo-war"] },
+    { "id": "w-04", "time": "1937-08-13", "placeId": "shanghai", "type": "battle", "title": "淞沪会战", "summary": "编辑演示文本：本事件用于展示时间轴上的上海会战节点。", "entityIds": ["gov"], "magnitude": 3, "sourceIds": ["demo-war"] },
+    { "id": "w-05", "time": "1937-12-13", "placeId": "nanjing", "type": "battle", "title": "南京陷落", "summary": "编辑演示文本：本事件用于展示时间轴上的南京节点。", "entityIds": ["jp"], "magnitude": 3, "sourceIds": ["demo-war"] },
+    { "id": "w-06", "time": "1938-03-24", "placeId": "taierzhuang", "type": "battle", "title": "台儿庄大捷", "summary": "编辑演示文本：本事件用于展示时间轴上的台儿庄节点。", "entityIds": ["gov"], "magnitude": 2, "sourceIds": ["demo-war"] },
+    { "id": "w-07", "time": "1938-06-12", "placeId": "wuhan", "type": "battle", "title": "武汉会战", "summary": "编辑演示文本：本事件用于展示时间轴上的武汉节点。", "entityIds": ["gov"], "magnitude": 3, "sourceIds": ["demo-war"] },
+    { "id": "w-08", "time": "1945-08-15", "placeId": "chongqing", "type": "surrender", "title": "日本宣布投降", "summary": "编辑演示文本：本事件用于展示时间轴上的投降消息节点。", "entityIds": ["gov"], "magnitude": 3, "sourceIds": ["demo-war"] },
+    { "id": "w-09", "time": "1945-09-09", "placeId": "nanjing", "type": "surrender", "title": "南京受降", "summary": "编辑演示文本：本事件用于展示时间轴上的受降仪式节点。", "entityIds": ["gov"], "magnitude": 2, "sourceIds": ["demo-war"] }
+  ],
+  "routes": [
+    {
+      "id": "northeast",
+      "mode": "arrow",
+      "entityId": "jp",
+      "points": [
+        { "time": "1931-09-18", "coords": [123.43, 41.80] },
+        { "time": "1931-11-04", "coords": [123.60, 46.70] }
+      ],
+      "style": { "color": "#d56a61", "width": 2.4 },
+      "sourceIds": ["demo-war"]
+    },
+    {
+      "id": "north",
+      "mode": "arrow",
+      "entityId": "jp",
+      "points": [
+        { "time": "1937-07-07", "coords": [116.22, 39.85] },
+        { "time": "1937-08-13", "coords": [121.47, 31.23] }
+      ],
+      "style": { "color": "#d56a61", "width": 2.4 },
+      "sourceIds": ["demo-war"]
+    },
+    {
+      "id": "west",
+      "mode": "arrow",
+      "entityId": "jp",
+      "points": [
+        { "time": "1937-08-13", "coords": [121.47, 31.23] },
+        { "time": "1937-12-13", "coords": [118.78, 32.06] }
+      ],
+      "style": { "color": "#d56a61", "width": 2.4 },
+      "sourceIds": ["demo-war"]
+    }
+  ],
+  "regions": [
+    {
+      "id": "northeast-zone",
+      "geometry": { "type": "Polygon", "coordinates": [[[119,38],[134,38],[134,54],[119,54],[119,38]]] },
+      "scale": { "type": "categorical", "stops": [{ "value": "jp", "color": "#d56a61" }, { "value": "gov", "color": "#4ea1ff" }] },
+      "states": [
+        { "time": "1931-09-18", "value": "jp", "entityId": "jp", "label": "日本军队" },
+        { "time": "1945-08-15", "value": "gov", "entityId": "gov", "label": "中国政府军" }
+      ],
+      "sourceIds": ["demo-war"]
+    },
+    {
+      "id": "north-zone",
+      "geometry": { "type": "Polygon", "coordinates": [[[110,32],[122,32],[122,42],[110,42],[110,32]]] },
+      "scale": { "type": "categorical", "stops": [{ "value": "jp", "color": "#d56a61" }, { "value": "gov", "color": "#4ea1ff" }] },
+      "states": [
+        { "time": "1937-07-07", "value": "jp", "entityId": "jp", "label": "日本军队" },
+        { "time": "1945-08-15", "value": "gov", "entityId": "gov", "label": "中国政府军" }
+      ],
+      "sourceIds": ["demo-war"]
+    },
+    {
+      "id": "lower-yangtze-zone",
+      "geometry": { "type": "Polygon", "coordinates": [[[116,24],[124,24],[124,34],[116,34],[116,24]]] },
+      "scale": { "type": "categorical", "stops": [{ "value": "jp", "color": "#d56a61" }, { "value": "gov", "color": "#4ea1ff" }] },
+      "states": [
+        { "time": "1937-12-13", "value": "jp", "entityId": "jp", "label": "日本军队" },
+        { "time": "1945-08-15", "value": "gov", "entityId": "gov", "label": "中国政府军" }
+      ],
+      "sourceIds": ["demo-war"]
+    }
+  ],
+  "layers": [
+    { "id": "regions-main", "kind": "regions", "from": "regions" },
+    { "id": "routes-main", "kind": "routes", "from": "routes" },
+    { "id": "points-main", "kind": "points", "from": "events" }
+  ],
+  "story": {
+    "scenes": [
+      { "id": "mukden", "from": "1931-09-18", "to": "1931-09-25", "title": "九一八事变", "caption": "编辑演示文字：镜头以奉天事件开启这段有限选编的时间线。", "camera": { "bbox": [118, 38, 130, 50] }, "durationSeconds": 4 },
+      { "id": "shanghai", "from": "1937-08-01", "to": "1937-08-20", "title": "淞沪会战", "caption": "编辑演示文字：镜头聚焦上海并显示同期路线与区域状态。", "camera": { "bbox": [110, 25, 128, 42] }, "durationSeconds": 5 },
+      { "id": "nanjing", "from": "1937-12-01", "to": "1937-12-20", "title": "南京陷落", "caption": "编辑演示文字：镜头聚焦南京并显示有限选编的战事节点。", "camera": { "bbox": [110, 25, 125, 40] }, "durationSeconds": 5 },
+      { "id": "victory", "from": "1945-08-01", "to": "1945-09-15", "title": "抗战胜利", "caption": "编辑演示文字：镜头以投降与受降事件收束这段演示。", "camera": { "bbox": [95, 20, 130, 50] }, "durationSeconds": 6 }
+    ]
+  },
+  "sources": [
+    { "id": "demo-war", "title": "演示数据：公开史料编辑整理", "license": "CC0-1.0" }
+  ]
+}
