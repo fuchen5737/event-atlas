@@ -8,3 +8,11 @@ export {
   unprojectPoint,
   type BBox,
 } from "./geo.js";
+export { AtlasDataError, indexProject, type ProjectIndex } from "./index-project.js";
+export {
+  stateAt,
+  upperBound,
+  type MapSnapshot,
+  type RegionState,
+  type RouteState,
+} from "./state.js";
