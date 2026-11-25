@@ -120,6 +120,7 @@
 }
 
 .event-atlas-media-card {
+  box-sizing: border-box;
   position: absolute;
   top: calc(16px + env(safe-area-inset-top));
   right: calc(16px + env(safe-area-inset-right));
