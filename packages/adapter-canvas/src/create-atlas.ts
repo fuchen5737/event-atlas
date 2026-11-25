@@ -23,6 +23,16 @@ export function createAtlas(container: HTMLElement, options: CreateAtlasOptions)
   const controller = createController(project, { reduceMotion: options.reduceMotion });
   let ui: ReturnType<typeof createUI>;
   const selectHandlers = new Set<(payload: unknown) => void>();
+  let destroyed = false;
+  let debugHook: unknown;
+
+  function dispatch(handlers: Set<(payload: unknown) => void>, payload: unknown): void {
+    for (const handler of [...handlers]) {
+      if (destroyed) return;
+      if (handlers.has(handler)) handler(payload);
+    }
+  }
+
   const runtime = new AtlasRuntime(root, {
     project,
     controller,
@@ -31,7 +41,7 @@ export function createAtlas(container: HTMLElement, options: CreateAtlasOptions)
     theme: resolveTheme(options.theme),
     onSelect: (event) => {
       ui.showSelection(event);
-      for (const handler of selectHandlers) handler(event);
+      dispatch(selectHandlers, event);
     },
   });
   ui = createUI(root, runtime, project, { controls: options.controls });
@@ -42,6 +52,9 @@ export function createAtlas(container: HTMLElement, options: CreateAtlasOptions)
   const ready = runtime.ready.then(() => {
     ui.sync(runtime.frame);
     runtime.start();
+  }).catch((error: unknown) => {
+    destroy();
+    throw error;
   });
 
   const listeners = new Map<ControllerEvent, Set<(payload: unknown) => void>>();
@@ -55,7 +68,7 @@ export function createAtlas(container: HTMLElement, options: CreateAtlasOptions)
       set = new Set();
       listeners.set(event, set);
       controller.on(event, (payload) => {
-        for (const listener of set!) listener(payload);
+        dispatch(set!, payload);
       });
     }
     set.add(handler);
@@ -63,7 +76,9 @@ export function createAtlas(container: HTMLElement, options: CreateAtlasOptions)
   };
 
   if (new URLSearchParams(location.search).has("debug")) {
-    (window as unknown as { __atlasDebug?: unknown }).__atlasDebug = { runtime, controller, project, renderOnce: () => runtime.renderOnce() };
+    const debugWindow = window as unknown as { __atlasDebug?: unknown };
+    debugHook = { runtime, controller, project, renderOnce: () => runtime.renderOnce() };
+    debugWindow.__atlasDebug = debugHook;
   }
 
   return {
@@ -79,13 +94,21 @@ export function createAtlas(container: HTMLElement, options: CreateAtlasOptions)
     setLayers: (ids) => runtime.setLayers(ids),
     setMode: (mode) => { runtime.setMode(mode); ui.setMode(mode); },
     on,
-    destroy() {
-      observer.disconnect();
-      ui.destroy();
-      runtime.destroy();
-      root.remove();
-      listeners.clear();
-      selectHandlers.clear();
-    },
+    destroy,
   };
+
+  function destroy(): void {
+    if (destroyed) return;
+    destroyed = true;
+    observer.disconnect();
+    ui.destroy();
+    runtime.destroy();
+    root.remove();
+    listeners.clear();
+    selectHandlers.clear();
+    const debugWindow = window as unknown as { __atlasDebug?: unknown };
+    if (debugHook !== undefined && debugWindow.__atlasDebug === debugHook) {
+      delete debugWindow.__atlasDebug;
+    }
+  }
 }
