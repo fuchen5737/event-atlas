@@ -25,6 +25,11 @@ export interface CameraMoveResult {
  * `zoom` is `1 / s`, i.e. map units per screen pixel — not a zoom level. A
  * **larger** value means zoomed farther out (more map units under each pixel);
  * a smaller value means zoomed in.
+ *
+ * `target` is in the map's *projected* units. A scene camera
+ * (`NarrativeScene.camera`) is geographic lon/lat, so project it first with
+ * `projectBBox(map, scene.camera)`; framing it directly would center on the
+ * wrong place under mercator or albers.
  */
 export function targetCamera(target: BBox, viewport: BBox): CameraState {
   const view = fitBBox(target, Math.max(1, viewport[2] - viewport[0]), Math.max(1, viewport[3] - viewport[1]));

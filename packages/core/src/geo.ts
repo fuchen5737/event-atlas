@@ -73,6 +73,40 @@ export function placeBBox(place: Place | undefined): BBox | null {
   return [lon, lat, lon, lat];
 }
 
+/**
+ * Projects a geographic lon/lat bbox into the map's projected units.
+ *
+ * A projected bbox is not the projection of two opposite corners: mercator
+ * stretches latitude and albers rotates the graticule, so the projected shape
+ * is not axis-aligned. All four geographic corners are projected and the union
+ * is taken, which is the smallest axis-aligned box that contains every
+ * projected corner.
+ *
+ * Scene cameras (`NarrativeScene.camera`) and authored `story.scenes[].camera`
+ * are geographic, but `targetCamera`/`fitBBox` frame in projected units, so a
+ * renderer must run the scene camera through `projectBBox` before framing it.
+ */
+export function projectBBox(map: AtlasProject["map"], bbox: BBox): BBox {
+  const [minLon, minLat, maxLon, maxLat] = bbox;
+  const corners = [
+    projectPoint(map, minLon, minLat),
+    projectPoint(map, maxLon, minLat),
+    projectPoint(map, minLon, maxLat),
+    projectPoint(map, maxLon, maxLat),
+  ];
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const [x, y] of corners) {
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  }
+  return [minX, minY, maxX, maxY];
+}
+
 export function fitBBox(bbox: BBox, width: number, height: number, padding = 0.08) {
   const [minX, minY, maxX, maxY] = bbox;
   const spanX = Math.max(maxX - minX, 1e-9);

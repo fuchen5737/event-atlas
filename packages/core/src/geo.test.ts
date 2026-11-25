@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import type { AtlasProject, Geometry } from "@event-atlas/schema";
 
-import { fitBBox, geometryBBox, placeBBox, projectPoint, unprojectPoint } from "./geo.js";
+import { fitBBox, geometryBBox, placeBBox, projectBBox, projectPoint, unprojectPoint, type BBox } from "./geo.js";
 
 const equirectangular: AtlasProject["map"] = {
   bbox: [70, 15, 140, 55],
@@ -133,5 +133,60 @@ describe("bbox helpers", () => {
     expect(placeBBox({ id: "p2", name: "point", coords: [10, 20] })).toEqual([10, 20, 10, 20]);
     expect(placeBBox({ id: "p3", name: "empty" })).toBeNull();
     expect(placeBBox(undefined)).toBeNull();
+  });
+});
+
+describe("projectBBox", () => {
+  const corners: [number, number][] = [
+    [70, 15],
+    [140, 15],
+    [70, 55],
+    [140, 55],
+  ];
+
+  function assertContainsCorners(map: AtlasProject["map"], bbox: BBox) {
+    for (const [lon, lat] of corners) {
+      const [x, y] = projectPoint(map, lon, lat);
+      expect(x).toBeGreaterThanOrEqual(bbox[0] - 1e-9);
+      expect(x).toBeLessThanOrEqual(bbox[2] + 1e-9);
+      expect(y).toBeGreaterThanOrEqual(bbox[1] - 1e-9);
+      expect(y).toBeLessThanOrEqual(bbox[3] + 1e-9);
+    }
+  }
+
+  test("is the identity in projected units under equirectangular", () => {
+    const bbox = projectBBox(equirectangular, [70, 15, 140, 55]);
+    expect(bbox[0]).toBeCloseTo(70, 12);
+    expect(bbox[1]).toBeCloseTo(15, 12);
+    expect(bbox[2]).toBeCloseTo(140, 12);
+    expect(bbox[3]).toBeCloseTo(55, 12);
+  });
+
+  test("contains every projected corner under mercator", () => {
+    const map: AtlasProject["map"] = { ...equirectangular, projection: "mercator" };
+    const bbox = projectBBox(map, [70, 15, 140, 55]);
+    assertContainsCorners(map, bbox);
+    // The latitude span is stretched by the projection, so the projected box is
+    // taller than the degree span and not simply [70, 15, 140, 55].
+    expect(bbox[3] - bbox[1]).toBeGreaterThan(40);
+  });
+
+  test("contains every projected corner under albers", () => {
+    const map: AtlasProject["map"] = { ...equirectangular, projection: "albers" };
+    const bbox = projectBBox(map, [70, 15, 140, 55]);
+    assertContainsCorners(map, bbox);
+    // Albers rotates the graticule, so the union of the four projected corners
+    // must be wider than the two projected meridians alone.
+    const [left] = projectPoint(map, 70, 15);
+    const [right] = projectPoint(map, 140, 55);
+    expect(bbox[0]).toBeLessThanOrEqual(Math.min(left, right));
+    expect(bbox[2]).toBeGreaterThanOrEqual(Math.max(left, right));
+  });
+
+  test("a degenerate bbox projects to a point", () => {
+    const map: AtlasProject["map"] = { ...equirectangular, projection: "mercator" };
+    const bbox = projectBBox(map, [116.4, 39.9, 116.4, 39.9]);
+    const [x, y] = projectPoint(map, 116.4, 39.9);
+    expect(bbox).toEqual([x, y, x, y]);
   });
 });

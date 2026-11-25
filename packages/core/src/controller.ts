@@ -122,9 +122,15 @@ export function createController(project: AtlasProject, options: ControllerOptio
     // stuck at an unusable time forever.
     if (Number.isNaN(next)) return;
     presentationTime = Math.min(plan.duration, Math.max(0, next));
-    latest = buildFrame();
-    syncScene(latest);
-    emit("timechange", latest);
+    // Capture the frame for this write in a local. A listener may write again
+    // (a `scenechange` handler that seeks, for instance), which replaces
+    // `latest`; both events for *this* write must still carry the snapshot that
+    // was taken before the handler ran, or the outer `timechange` would silently
+    // describe the inner write.
+    const snapshot = buildFrame();
+    latest = snapshot;
+    syncScene(snapshot);
+    emit("timechange", snapshot);
   }
 
   function setPlaying(next: boolean): void {
@@ -177,9 +183,11 @@ export function createController(project: AtlasProject, options: ControllerOptio
       if (destroyed) return;
       layerIds = [...new Set(ids)];
       // No dedicated layer event in the published interface, so a layer change
-      // is reported as a timechange with the new layer set.
-      latest = buildFrame();
-      emit("timechange", latest);
+      // is reported as a timechange with the new layer set. The snapshot is a
+      // local for the same reason as in `setTime`: a listener may write again.
+      const snapshot = buildFrame();
+      latest = snapshot;
+      emit("timechange", snapshot);
     },
     on(event, handler) {
       if (destroyed) return () => {};
@@ -198,8 +206,13 @@ export function createController(project: AtlasProject, options: ControllerOptio
       // ±Infinity would jump straight to the last frame. A zero or negative dt
       // is a no-op so no spurious timechange is emitted.
       if (!Number.isFinite(dt) || dt <= 0) return;
-      setTime(presentationTime + dt);
-      if (presentationTime >= plan.duration) setPlaying(false);
+      // Compute the next time from the playhead before the write. `setTime` can
+      // run listeners that seek or destroy, so reading `presentationTime` after
+      // it would test the handler's position instead of where this step ended.
+      const next = presentationTime + dt;
+      setTime(next);
+      if (destroyed) return;
+      if (next >= plan.duration) setPlaying(false);
     },
     destroy() {
       if (destroyed) return;

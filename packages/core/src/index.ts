@@ -4,6 +4,7 @@ export {
   fitBBox,
   geometryBBox,
   placeBBox,
+  projectBBox,
   projectPoint,
   unprojectPoint,
   type BBox,

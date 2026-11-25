@@ -10,6 +10,11 @@ export interface NarrativeScene {
   end: number;
   projectFrom: number;
   projectTo: number;
+  /**
+   * Geographic lon/lat bbox in degrees, not projected map units. `targetCamera`
+   * frames in projected units, so pass this through `projectBBox(map, camera)`
+   * before framing it.
+   */
   camera: BBox;
   layerIds: string[];
   title?: string;

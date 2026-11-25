@@ -1,5 +1,7 @@
 import { type Static, Type } from "@sinclair/typebox";
 
+import { ProjectTimeSchema } from "./time-grammar.js";
+
 const closed = { additionalProperties: false } as const;
 
 const GeometrySchema = Type.Object(
@@ -57,8 +59,8 @@ export const MediaRefSchema = Type.Object(
 export const AtlasEventSchema = Type.Object(
   {
     id: Type.String({ minLength: 1 }),
-    time: Type.String({ minLength: 1 }),
-    endTime: Type.Optional(Type.String({ minLength: 1 })),
+    time: ProjectTimeSchema,
+    endTime: Type.Optional(ProjectTimeSchema),
     placeId: Type.Optional(Type.String()),
     geometry: Type.Optional(GeometrySchema),
     type: Type.String({ minLength: 1 }),
@@ -82,7 +84,7 @@ export const RouteSchema = Type.Object(
     points: Type.Array(
       Type.Object(
         {
-          time: Type.String({ minLength: 1 }),
+          time: ProjectTimeSchema,
           coords: Type.Tuple([Type.Number(), Type.Number()]),
         },
         closed,
@@ -113,7 +115,7 @@ export const RegionSeriesSchema = Type.Object(
     states: Type.Array(
       Type.Object(
         {
-          time: Type.String({ minLength: 1 }),
+          time: ProjectTimeSchema,
           value: Type.Union([Type.String(), Type.Number()]),
           entityId: Type.Optional(Type.String()),
           label: Type.Optional(Type.String()),
@@ -167,8 +169,8 @@ export const StorySchema = Type.Object(
         Type.Object(
           {
             id: Type.String({ minLength: 1 }),
-            from: Type.String({ minLength: 1 }),
-            to: Type.String({ minLength: 1 }),
+            from: ProjectTimeSchema,
+            to: ProjectTimeSchema,
             title: Type.Optional(Type.String()),
             subtitle: Type.Optional(Type.String()),
             caption: Type.Optional(Type.String()),
@@ -224,7 +226,7 @@ export const ProjectSchema = Type.Object(
     title: Type.String({ minLength: 1 }),
     summary: Type.Optional(Type.String()),
     time: Type.Object(
-      { start: Type.String({ minLength: 1 }), end: Type.String({ minLength: 1 }) },
+      { start: ProjectTimeSchema, end: ProjectTimeSchema },
       closed,
     ),
     map: Type.Object(

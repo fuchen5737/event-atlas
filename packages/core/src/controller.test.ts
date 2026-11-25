@@ -388,3 +388,104 @@ describe("controller degenerate projects", () => {
     controller.destroy();
   });
 });
+
+describe("re-entrant writes keep one snapshot per write", () => {
+  function twoSceneProject() {
+    const project = projectWithEvents();
+    project.places.push({ id: "shanghai", name: "Shanghai", coords: [121.5, 31.2] });
+    project.events.push({
+      id: "second",
+      time: "2020-09-10",
+      placeId: "shanghai",
+      type: "outbreak",
+      title: "Second case",
+    });
+    project.story = {
+      scenes: [
+        { id: "first-scene", from: "2020-01-01", to: "2020-05-01" },
+        { id: "second-scene", from: "2020-05-01", to: "2020-09-30" },
+      ],
+    };
+    return project;
+  }
+
+  test("a scenechange handler that seeks does not change the outer timechange payload", () => {
+    const controller = createController(twoSceneProject());
+    const timechanges: { projectTime: number; sceneId: string; presentationTime: number }[] = [];
+    let seeked = false;
+
+    // Jumping to the second scene emits scenechange; the handler seeks away.
+    controller.on("scenechange", (payload) => {
+      const sceneId = (payload as { scene: { id: string } }).scene.id;
+      if (sceneId === "second-scene" && !seeked) {
+        seeked = true;
+        controller.seek(0.25);
+      }
+    });
+    controller.on("timechange", (payload) => {
+      const frame = payload as { projectTime: number; scene: { id: string }; presentationTime: number };
+      timechanges.push({
+        projectTime: frame.projectTime,
+        sceneId: frame.scene.id,
+        presentationTime: frame.presentationTime,
+      });
+    });
+
+    // Presentation time 7 is inside the second authored scene (5..10).
+    const target = 7;
+    controller.seek(target);
+
+    expect(seeked).toBe(true);
+
+    // The handler's seek emitted its own timechange, then the outer write emitted
+    // its own. The outer payload must carry the snapshot taken before the seek.
+    const outer = timechanges.filter((change) => Math.abs(change.presentationTime - target) < 1e-9);
+    expect(outer).toHaveLength(1);
+    expect(outer[0]!.sceneId).toBe("second-scene");
+
+    // The outer project time is the one that belongs to the outer write, not the
+    // 0.25-second playhead the handler moved to.
+    const inner = timechanges.find((change) => Math.abs(change.presentationTime - 0.25) < 1e-9);
+    expect(inner).toBeDefined();
+    expect(outer[0]!.projectTime).not.toBeCloseTo(inner!.projectTime, 0);
+    expect(outer[0]!.projectTime).toBeGreaterThan(inner!.projectTime);
+
+    // The final state is the handler's seek, not the outer write.
+    expect(controller.frame.presentationTime).toBeCloseTo(0.25);
+
+    controller.destroy();
+  });
+
+  test("every listener for one write receives the same frame object", () => {
+    const controller = createController(twoSceneProject());
+    const seen: unknown[] = [];
+    controller.on("scenechange", (payload) => seen.push(payload));
+    controller.on("timechange", (payload) => seen.push(payload));
+
+    controller.seek(controller.duration - 0.5);
+
+    // scenechange and timechange for a single write share one frame object.
+    expect(seen).toHaveLength(2);
+    expect(seen[0]).toBe(seen[1]);
+
+    controller.destroy();
+  });
+
+  test("advance computes the next time from the pre-write playhead", () => {
+    const controller = createController(twoSceneProject());
+    const timechanges: number[] = [];
+    controller.on("timechange", (payload) => {
+      timechanges.push((payload as { presentationTime: number }).presentationTime);
+    });
+
+    controller.play();
+    controller.advance(1);
+    controller.advance(1);
+
+    expect(timechanges).toHaveLength(2);
+    expect(timechanges[0]).toBeCloseTo(1);
+    expect(timechanges[1]).toBeCloseTo(2);
+
+    controller.destroy();
+  });
+});
