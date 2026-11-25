@@ -12,7 +12,7 @@
     "./style.css": "./dist/style.css"
   },
   "scripts": {
-    "build": "vite build && tsc -p tsconfig.build.json",
+    "build": "vite build && tsup src/index.ts --dts-only --format esm --target es2022 --tsconfig tsconfig.build.json",
     "prepack": "npm run build"
   },
   "dependencies": {

@@ -8,9 +8,89 @@ Input events, routes and region states; get a timeline map that can be explored 
 
 - `@event-atlas/schema` — TypeBox/JSON Schema contract: `validateProject`, the `minimalProject()` fixture, and every project type (`AtlasProject`, `AtlasEvent`, `Place`, `Route`, `RegionSeries`, `Story`, …).
 - `@event-atlas/core` — time, projection, state, narrative, camera, controller: `parseTime`, `projectPoint`/`unprojectPoint`/`projectBBox`, `fitBBox`, `indexProject`, `stateAt`, `buildNarrative`/`narrativeAt`, `targetCamera`/`createCameraMove`/`advanceCameraMove`, `createController`.
-- `@event-atlas/adapter-canvas` — Canvas renderer (separate plan; not in this repository yet).
+- `@event-atlas/adapter-canvas` — browser-only ESM Canvas renderer and `createAtlas` runtime with playback, exploration, controls, accessibility, local assets and an importable stylesheet.
 
-Neither package is published to npm yet. Build the workspace, then install both packages from their local paths (`npm run build`, then e.g. `npm install /path/to/event-atlas/packages/schema /path/to/event-atlas/packages/core`) or reference the workspaces directly. Install both: you validate a project with `@event-atlas/schema` and hand the result to `@event-atlas/core`, so a real consumer always depends on the pair.
+None of the packages is published to npm yet. Build the workspace, then install the packages from their local paths (`npm run build`, then e.g. `npm install /path/to/event-atlas/packages/schema /path/to/event-atlas/packages/core /path/to/event-atlas/packages/adapter-canvas`) or reference the workspaces directly. A Canvas consumer needs all three: the adapter validates an `AtlasProject` with `@event-atlas/schema` and drives `@event-atlas/core`.
+
+## Canvas adapter
+
+The adapter is Apache-2.0, ESM-only, strictly typed, offline-capable and supports Node 20.19+ for its build tooling. It renders in a browser with Canvas 2D; it does not require a server or external map service.
+
+### Install and build
+
+From this checkout, install dependencies and build schema, core and the adapter in dependency order:
+
+```bash
+npm install
+npm run build -w @event-atlas/schema
+npm run build -w @event-atlas/core
+npm run build -w @event-atlas/adapter-canvas
+```
+
+Then install the three local package directories in the consuming application:
+
+```bash
+npm install /path/to/event-atlas/packages/schema /path/to/event-atlas/packages/core /path/to/event-atlas/packages/adapter-canvas
+```
+
+### Quick start
+
+Import the stylesheet once, give the host element a size, and pass an already-parsed `AtlasProject`:
+
+```ts
+import { createAtlas } from "@event-atlas/adapter-canvas";
+import "@event-atlas/adapter-canvas/style.css";
+import project from "./project.json";
+
+const atlas = createAtlas(document.querySelector("#map")!, { project });
+await atlas.ready;
+atlas.play();
+```
+
+`createAtlas` validates and indexes the project synchronously. `ready` resolves after local basemap loading and runtime setup; call `destroy()` when the host is removed.
+
+### API
+
+`createAtlas(container, options)` accepts a required `project`, plus optional `mode` (`"story"` by default), `controls` (`true` by default), `reduceMotion` (`false` by default) and `theme`. It returns one `AtlasInstance`:
+
+- `ready: Promise<void>` — basemap loading and initial runtime setup.
+- `play()` / `pause()` — start or stop story playback; playing from the end rewinds to the start.
+- `seek(seconds)` — seek in presentation seconds, clamped to the project duration.
+- `seekProject(time)` — pause and seek to an ISO date/time string or epoch milliseconds. This targets the nearest moment shown by the narrative plan, not necessarily the exact requested project time when authored scenes overlap. Invalid input throws `AtlasTimeError` without changing playback state.
+- `setLayers(ids)` — replace the visible layer set and re-render.
+- `setMode("story" | "explore")` — switch camera behavior.
+- `on(name, handler)` — subscribe and return an unsubscribe function. Names are `timechange`, `scenechange`, `playstatechange` and `select`; controller events carry their core payloads, while `select` carries an `AtlasEvent`.
+- `destroy()` — idempotently stop playback, cancel the animation frame, remove listeners and UI, and remove the adapter DOM.
+- Getters — `duration` (presentation seconds), `playing`, `mode`, and the shared readonly `frame` (`ControllerFrame` from `@event-atlas/core`). Change state through methods rather than mutating the frame.
+
+### Modes
+
+- **Story** follows the current authored or generated scene camera and eases between scene cameras during playback.
+- **Explore** fits the whole project when selected and supports pointer drag and mouse-wheel zoom. Playback and seeking still update data and story overlays, but the camera does not follow scene changes.
+
+### Offline assets
+
+Use relative local paths or data URLs only for GeoJSON basemaps, raster basemaps and media. Ship the referenced files with the application; the adapter does not bundle project data. A raster basemap requires `map.basemap.bbox`; GeoJSON does not. There are no external tiles, tile servers or online map dependencies. An unavailable local asset rejects `ready`.
+
+### Accessibility
+
+With controls enabled, the adapter provides a named region, labeled playback buttons and progress slider, a polite live region for scene changes, and a keyboard-accessible text event list with details. Keyboard shortcuts are Space for play/pause, Left/Right for ±5 seconds, Home/End for the start/end, and Escape to dismiss event details. Pass `reduceMotion: true` to snap camera transitions; the adapter does not automatically read `prefers-reduced-motion`.
+
+### Performance
+
+Rendering caps device pixel ratio at 2, caches projected geometry as `Path2D`, and reuses a detached offscreen canvas for static layers while their camera, region state, theme and layer set are unchanged. Dynamic content is drawn separately. The animation loop stops when playback is paused, no camera transition remains and no dirty frame is pending; state changes schedule only the work they need.
+
+### Examples
+
+- `/examples/demo` — minimal synthetic timeline.
+- `/examples/pandemic` — fictional public-health story with routes and region states.
+- `/examples/war` — synthetic historical demonstration using an Albers projection.
+
+Run them with `npm run dev` and open the corresponding path, or build each with `npx vite build examples/demo`, `npx vite build examples/pandemic` and `npx vite build examples/war`. Built examples use origin-root `/assets` paths, so serve each `dist/` at the intended origin and do not assume deployment under an arbitrary subpath. The examples resolve their small GeoJSON basemaps locally and enable reduced motion.
+
+### Known limits
+
+There is no visual editor, server, video export, 3D globe or external tile support. Exact-date seek is unavailable for overlapping authored scenes: `seekProject` selects the nearest moment represented by the narrative plan. Raster basemaps require a bbox, and the built examples depend on origin-root `/assets` paths.
 
 ## Development
 
@@ -21,7 +101,7 @@ npm run typecheck
 npm run build
 ```
 
-`npm run build` emits `packages/schema/dist` and `packages/core/dist`, each with `index.js` and `index.d.ts`. Only `dist` is published.
+`npm run build` emits `packages/schema/dist`, `packages/core/dist` and `packages/adapter-canvas/dist`, including ESM JavaScript and TypeScript declarations; the adapter also emits `dist/style.css`. Package tarballs include only `dist`, `LICENSE` and `NOTICE`.
 
 ## Minimal usage
 
@@ -99,13 +179,7 @@ The implementation is faithful to the design's intent but differs in these speci
 - **`loadProject(url)` is not implemented.** Fetching is the host's job; `createController(project)` takes an already-parsed `AtlasProject`.
 - **`NarrativeScene.camera` is a flat bbox.** The design sketched `camera: { bbox: [...] }`; the implementation stores the bbox directly as `[minX, minY, maxX, maxY]` (geographic — see Camera above).
 - **`frame.scene` is never null.** The design allowed `NarrativeScene | null`; the narrative planner always produces at least one scene, so `frame.scene` is always defined.
-- **Raster basemaps do not require `bbox`.** `basemap.bbox` is optional for both GeoJSON and raster basemaps.
-
-## What is not here yet
-
-- **No renderer.** The core never touches the DOM: no Canvas, no SVG, no controls. It produces plain data (`ControllerFrame`) and a renderer adapter owns the pixels and the animation loop.
-- **No `createAtlas(container, …)` wrapper.** `createController(project)` is the framework-free core; the container-bound wrapper belongs to the Canvas adapter plan.
-- **No examples, demo, docs site, offline tests or Playwright tests.** Those ship with the adapter plan.
+- **The Canvas adapter requires `basemap.bbox` for raster images.** The shared schema keeps `basemap.bbox` optional so core projects can omit it, but the adapter needs it to place a raster image geographically; GeoJSON basemaps do not require it.
 
 ## License
 
