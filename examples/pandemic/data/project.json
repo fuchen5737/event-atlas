@@ -1,0 +1,104 @@
+{
+  "id": "pandemic-demo",
+  "version": 1,
+  "title": "疫情扩散演示",
+  "summary": "合成数据，仅用于验证通用时空事件引擎。",
+  "time": { "start": "2020-01-01", "end": "2020-06-30" },
+  "map": {
+    "bbox": [95, 20, 125, 50],
+    "projection": "equirectangular",
+    "basemap": { "kind": "geojson", "src": "data/basemap.geojson", "attribution": "Event Atlas synthetic demo" }
+  },
+  "entities": [
+    { "id": "health", "name": "公共卫生部门", "kind": "organization", "color": "#4ea1ff" },
+    { "id": "public", "name": "社区", "kind": "community", "color": "#e8b45c" }
+  ],
+  "places": [
+    { "id": "north", "name": "北区", "coords": [105, 42] },
+    { "id": "central", "name": "中区", "coords": [110, 35] },
+    { "id": "south", "name": "南区", "coords": [115, 28] },
+    { "id": "east", "name": "东区", "coords": [120, 35] }
+  ],
+  "events": [
+    { "id": "p-01", "time": "2020-01-10", "placeId": "north", "type": "outbreak", "title": "北区出现首例报告", "summary": "合成事件", "entityIds": ["health"], "magnitude": 1, "sourceIds": ["demo"] },
+    { "id": "p-02", "time": "2020-02-01", "placeId": "central", "type": "outbreak", "title": "中区出现聚集性报告", "entityIds": ["health"], "magnitude": 2, "sourceIds": ["demo"] },
+    { "id": "p-03", "time": "2020-02-20", "placeId": "south", "type": "outbreak", "title": "南区启动监测", "entityIds": ["health", "public"], "magnitude": 2, "sourceIds": ["demo"] },
+    { "id": "p-04", "time": "2020-03-10", "placeId": "east", "type": "policy", "title": "东区发布响应指引", "entityIds": ["health"], "magnitude": 1, "sourceIds": ["demo"] },
+    { "id": "p-05", "time": "2020-04-01", "placeId": "central", "type": "response", "title": "中区增派流动服务", "entityIds": ["health"], "magnitude": 3, "sourceIds": ["demo"] },
+    { "id": "p-06", "time": "2020-05-01", "placeId": "south", "type": "recovery", "title": "南区报告趋势回落", "entityIds": ["health"], "magnitude": 1, "sourceIds": ["demo"] }
+  ],
+  "routes": [
+    {
+      "id": "spread",
+      "mode": "flow",
+      "entityId": "public",
+      "points": [
+        { "time": "2020-01-10", "coords": [105, 42] },
+        { "time": "2020-02-01", "coords": [110, 35] },
+        { "time": "2020-02-20", "coords": [115, 28] }
+      ],
+      "style": { "color": "#e8b45c", "width": 2, "dash": [5, 4] },
+      "sourceIds": ["demo"]
+    },
+    {
+      "id": "response",
+      "mode": "arrow",
+      "entityId": "health",
+      "points": [
+        { "time": "2020-02-01", "coords": [110, 35] },
+        { "time": "2020-03-01", "coords": [115, 28] },
+        { "time": "2020-04-01", "coords": [120, 35] }
+      ],
+      "style": { "color": "#4ea1ff", "width": 2.4 },
+      "sourceIds": ["demo"]
+    }
+  ],
+  "regions": [
+    {
+      "id": "north-risk",
+      "geometry": { "type": "Polygon", "coordinates": [[[98,38],[112,38],[112,48],[98,48],[98,38]]] },
+      "scale": { "type": "categorical", "stops": [{ "value": "low", "color": "#2f6f4f" }, { "value": "high", "color": "#b23a48" }] },
+      "states": [
+        { "time": "2020-01-10", "value": "high", "label": "高风险" },
+        { "time": "2020-04-15", "value": "low", "label": "回落" }
+      ],
+      "sourceIds": ["demo"]
+    },
+    {
+      "id": "central-risk",
+      "geometry": { "type": "Polygon", "coordinates": [[[104,29],[116,29],[116,39],[104,39],[104,29]]] },
+      "scale": { "type": "categorical", "stops": [{ "value": "low", "color": "#2f6f4f" }, { "value": "high", "color": "#b23a48" }] },
+      "states": [
+        { "time": "2020-02-01", "value": "high", "label": "高风险" },
+        { "time": "2020-05-01", "value": "low", "label": "回落" }
+      ],
+      "sourceIds": ["demo"]
+    },
+    {
+      "id": "south-risk",
+      "geometry": { "type": "Polygon", "coordinates": [[[109,22],[121,22],[121,31],[109,31],[109,22]]] },
+      "scale": { "type": "categorical", "stops": [{ "value": "low", "color": "#2f6f4f" }, { "value": "high", "color": "#b23a48" }] },
+      "states": [
+        { "time": "2020-02-20", "value": "high", "label": "高风险" },
+        { "time": "2020-05-01", "value": "low", "label": "回落" }
+      ],
+      "sourceIds": ["demo"]
+    }
+  ],
+  "layers": [
+    { "id": "regions-main", "kind": "regions", "from": "regions" },
+    { "id": "routes-main", "kind": "routes", "from": "routes" },
+    { "id": "points-main", "kind": "points", "from": "events" }
+  ],
+  "story": {
+    "scenes": [
+      { "id": "first", "from": "2020-01-05", "to": "2020-01-20", "title": "首次报告", "caption": "北区出现首例合成报告。", "camera": { "bbox": [98, 38, 112, 48] }, "durationSeconds": 4 },
+      { "id": "spread", "from": "2020-02-01", "to": "2020-02-25", "title": "跨区扩散", "caption": "路线显示合成事件的跨区传播。", "camera": { "bbox": [98, 22, 122, 48] }, "durationSeconds": 5 },
+      { "id": "response", "from": "2020-03-01", "to": "2020-04-10", "title": "响应", "caption": "公共卫生部门启动流动服务。", "camera": { "bbox": [104, 22, 125, 42] }, "durationSeconds": 5 },
+      { "id": "recovery", "from": "2020-05-01", "to": "2020-05-20", "title": "趋势回落", "caption": "区域状态从高风险切换到回落。", "camera": { "bbox": [104, 22, 121, 39] }, "durationSeconds": 4 }
+    ]
+  },
+  "sources": [
+    { "id": "demo", "title": "合成演示数据，非真实疫情记录", "license": "CC0-1.0" }
+  ]
+}
