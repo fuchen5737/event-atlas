@@ -34,11 +34,23 @@ describe("offline assets", () => {
   test.each([
     ["protocol-relative URL", "//example.com/map.geojson"],
     ["backslash protocol-relative URL", "\\\\example.com\\map.geojson"],
-    ["backslash-normalized HTTPS URL", "https:\\example.com\\map.geojson"],
+    ["backslash-normalized HTTPS URL", String.raw`https:\\example.com\\map.geojson`],
     ["FTP URL", "ftp://example.com/map.geojson"],
     ["JavaScript URL", "javascript:alert(1)"],
+    ["leading-space HTTPS URL", " https://example.com/map.geojson"],
+    ["leading-tab HTTPS URL", "\thttps://example.com/map.geojson"],
+    ["embedded-newline JavaScript URL", "java\nscript:alert(1)"],
   ])("rejects a non-local %s", (_label, src) => {
     expect(() => assertLocalAsset(src)).toThrow(/local/);
+  });
+
+  test.each([
+    "data/map.geojson",
+    "../assets/map.geojson",
+    "data:image/png;base64,AA==",
+    "blob:https://example.com/id",
+  ])("accepts local asset URL %s", (src) => {
+    expect(() => assertLocalAsset(src)).not.toThrow();
   });
 
   test("accepts blob URLs and relative paths containing backslashes", () => {

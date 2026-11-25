@@ -10,10 +10,18 @@ export type BasemapAsset =
   | { kind: "geojson"; data: GeoJsonFeatureCollection }
   | { kind: "raster"; image: HTMLImageElement; bbox: BBox };
 
+const LOCAL_ASSET_BASE = "https://event-atlas.invalid/";
+const LOCAL_ASSET_ORIGIN = new URL(LOCAL_ASSET_BASE).origin;
+
 export function assertLocalAsset(src: string): void {
   const normalized = src.replace(/\\/g, "/");
-  const scheme = normalized.match(/^([a-z][a-z\d+.-]*):/i)?.[1]?.toLowerCase();
-  if (normalized.startsWith("//") || (scheme && scheme !== "data" && scheme !== "blob")) {
+  let url: URL;
+  try {
+    url = new URL(normalized, LOCAL_ASSET_BASE);
+  } catch {
+    throw new Error(`Asset must be local: ${src}`);
+  }
+  if (url.origin !== LOCAL_ASSET_ORIGIN && url.protocol !== "data:" && url.protocol !== "blob:") {
     throw new Error(`Asset must be local: ${src}`);
   }
 }
