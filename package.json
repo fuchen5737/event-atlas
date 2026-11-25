@@ -6,17 +6,23 @@
     "node": ">=20.19"
   },
   "type": "module",
-  "workspaces": ["packages/*"],
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "build": "npm run build -w @event-atlas/schema && npm run build -w @event-atlas/core"
+    "build": "npm run build -w @event-atlas/schema && npm run build -w @event-atlas/core && npm run build -w @event-atlas/adapter-canvas",
+    "dev": "vite --host 127.0.0.1",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@types/node": "^20.19.43",
     "tsup": "^8.5.1",
     "typescript": "~5.9.3",
+    "vite": "^8.3.8",
     "vitest": "^4.1.12"
   }
 }

@@ -1,0 +1,22 @@
+{
+  "name": "@event-atlas/adapter-canvas",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "engines": { "node": ">=20.19" },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist", "LICENSE", "NOTICE"],
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./style.css": "./dist/style.css"
+  },
+  "scripts": {
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@event-atlas/core": "0.1.0",
+    "@event-atlas/schema": "0.1.0"
+  }
+}

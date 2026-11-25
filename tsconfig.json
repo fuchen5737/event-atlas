@@ -6,12 +6,14 @@
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "resolveJsonModule": true,
     "types": ["node"],
     "baseUrl": ".",
     "paths": {
       "@event-atlas/schema": ["packages/schema/src/index.ts"],
-      "@event-atlas/core": ["packages/core/src/index.ts"]
+      "@event-atlas/core": ["packages/core/src/index.ts"],
+      "@event-atlas/adapter-canvas": ["packages/adapter-canvas/src/index.ts"]
     }
   },
-  "include": ["packages/**/*.ts", "vitest.config.ts"]
+  "include": ["packages/**/*.ts", "examples/**/*.ts", "vitest.config.ts", "playwright.config.ts"]
 }

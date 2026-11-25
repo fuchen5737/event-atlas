@@ -6,6 +6,7 @@ export default defineConfig({
     alias: {
       "@event-atlas/schema": fileURLToPath(new URL("./packages/schema/src/index.ts", import.meta.url)),
       "@event-atlas/core": fileURLToPath(new URL("./packages/core/src/index.ts", import.meta.url)),
+      "@event-atlas/adapter-canvas": fileURLToPath(new URL("./packages/adapter-canvas/src/index.ts", import.meta.url)),
     },
   },
   test: {
