@@ -13,6 +13,7 @@ import { loadBasemap } from "./assets.js";
 import { cameraForProject, cameraForScene, panCamera, zoomCamera } from "./camera.js";
 import { LayerCache, layerCacheKey } from "./layer-cache.js";
 import { buildRenderModel, type RenderModel } from "./model.js";
+import { PointerTracker, POINTER_CLICK_THRESHOLD } from "./pointer.js";
 import { drawDynamic, drawStatic } from "./renderer.js";
 import { DEFAULT_THEME, type AtlasTheme } from "./theme.js";
 import { toScreen, viewFromCamera } from "./view.js";
@@ -24,6 +25,10 @@ export interface RuntimeOptions {
   theme?: AtlasTheme;
   mode?: "story" | "explore";
   onSelect?: (event: AtlasEvent) => void;
+}
+
+export function shouldScheduleFrame(playing: boolean, cameraMoving: boolean, needsRender: boolean): boolean {
+  return playing || cameraMoving || needsRender;
 }
 
 export class AtlasRuntime {
@@ -43,14 +48,13 @@ export class AtlasRuntime {
   private camera: CameraState = { centerX: 0, centerY: 0, zoom: 1 };
   private cameraMove: CameraMove | null = null;
   private fitZoom = 1;
-  private currentSceneId = "";
   private currentMode: "story" | "explore";
   private needsRender = true;
   private running = false;
   private destroyed = false;
   private raf = 0;
   private last = 0;
-  private pointer: { id: number; x: number; y: number } | null = null;
+  private pointer: PointerTracker | null = null;
   private readonly cache = new LayerCache();
   readonly ready: Promise<void>;
 
@@ -71,17 +75,19 @@ export class AtlasRuntime {
 
   private async boot(): Promise<void> {
     const basemap = await loadBasemap(this.project.map.basemap);
+    if (this.destroyed) return;
     this.model = buildRenderModel(this.project, basemap);
     this.resize();
-    this.controller.on("timechange", () => { this.needsRender = true; });
+    this.controller.on("timechange", () => { this.requestRender(); });
     this.controller.on("scenechange", (payload) => {
-      this.needsRender = true;
+      this.requestRender();
       if (this.currentMode === "story") this.moveToScene((payload as ControllerFrame).scene);
     });
     this.snapToCurrentScene();
   }
 
   resize(): void {
+    if (this.destroyed) return;
     const rect = this.container.getBoundingClientRect();
     this.width = Math.max(1, rect.width);
     this.height = Math.max(1, rect.height);
@@ -93,8 +99,10 @@ export class AtlasRuntime {
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.fitZoom = cameraForProject(this.project, this.width, this.height).zoom;
     if (!this.model) this.camera = cameraForProject(this.project, this.width, this.height);
+    // Preserve an established camera across resizes. Story reframing on an
+    // aspect-ratio change is deferred to an explicit setMode() or seek.
     this.cache.clear();
-    this.needsRender = true;
+    this.requestRender();
   }
 
   private moveToScene(scene: NarrativeScene, snap = false): void {
@@ -105,20 +113,19 @@ export class AtlasRuntime {
     } else {
       this.cameraMove = createCameraMove(this.camera, target, 1.15);
     }
-    this.needsRender = true;
+    this.requestRender();
   }
 
   private snapToCurrentScene(): void {
-    this.currentSceneId = this.controller.frame.scene.id;
     this.camera = this.currentMode === "story"
       ? cameraForScene(this.project, this.controller.frame.scene, this.width, this.height)
       : cameraForProject(this.project, this.width, this.height);
     this.cameraMove = null;
-    this.needsRender = true;
+    this.requestRender();
   }
 
   private render(): void {
-    if (!this.model) return;
+    if (this.destroyed || !this.model) return;
     const frame = this.controller.frame;
     const view = viewFromCamera(this.camera, this.width, this.height);
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -135,8 +142,18 @@ export class AtlasRuntime {
     this.needsRender = false;
   }
 
-  private tick = (now: number): void => {
+  private requestRender(immediately = false): void {
     if (this.destroyed) return;
+    this.needsRender = true;
+    if (immediately) this.render();
+    if (!this.running || !this.model || this.raf !== 0) return;
+    if (!shouldScheduleFrame(this.controller.playing, !!this.cameraMove, this.needsRender)) return;
+    this.last = 0;
+    this.raf = requestAnimationFrame(this.tick);
+  }
+
+  private tick = (now: number): void => {
+    if (this.destroyed || !this.model) return;
     const dt = this.last ? Math.min((now - this.last) / 1000, 0.1) : 0;
     this.last = now;
     const moving = this.controller.playing || !!this.cameraMove;
@@ -148,7 +165,11 @@ export class AtlasRuntime {
       this.needsRender = true;
     }
     if (moving || this.needsRender) this.render();
-    this.raf = requestAnimationFrame(this.tick);
+    if (this.destroyed) return;
+    this.raf = 0;
+    if (shouldScheduleFrame(this.controller.playing, !!this.cameraMove, this.needsRender)) {
+      this.raf = requestAnimationFrame(this.tick);
+    }
   };
 
   setFrameHandler(handler: (frame: ControllerFrame) => void): void {
@@ -158,12 +179,11 @@ export class AtlasRuntime {
   start(): void {
     if (this.running || this.destroyed) return;
     this.running = true;
-    this.last = 0;
-    this.raf = requestAnimationFrame(this.tick);
+    this.requestRender();
   }
 
-  play(): void { this.controller.play(); this.needsRender = true; }
-  pause(): void { this.controller.pause(); this.needsRender = true; }
+  play(): void { this.controller.play(); this.requestRender(); }
+  pause(): void { this.controller.pause(); this.requestRender(); }
   seek(seconds: number): void {
     this.controller.seek(seconds);
     this.snapToCurrentScene();
@@ -175,32 +195,38 @@ export class AtlasRuntime {
   setLayers(ids: string[]): void {
     this.controller.setLayers(ids);
     this.cache.clear();
-    this.needsRender = true;
+    this.requestRender();
   }
   setMode(mode: "story" | "explore"): void {
     this.currentMode = mode;
     this.snapToCurrentScene();
   }
-  renderOnce(): void { this.needsRender = true; this.render(); }
+  renderOnce(): void { this.requestRender(true); }
   handleWheel(deltaY: number): void {
-    if (this.currentMode !== "explore") return;
+    if (this.destroyed || this.currentMode !== "explore") return;
     this.camera = zoomCamera(this.camera, deltaY, this.fitZoom);
     this.cache.clear();
-    this.needsRender = true;
+    this.requestRender();
   }
-  handlePointerDown(id: number, x: number, y: number): void { this.pointer = { id, x, y }; }
+  handlePointerDown(id: number, x: number, y: number): void {
+    if (this.destroyed) return;
+    this.pointer = new PointerTracker();
+    this.pointer.start(id, x, y);
+  }
   handlePointerMove(id: number, x: number, y: number): void {
-    if (!this.pointer || this.pointer.id !== id || this.currentMode !== "explore") return;
-    this.camera = panCamera(this.camera, x - this.pointer.x, y - this.pointer.y);
-    this.pointer = { id, x, y };
+    if (this.destroyed) return;
+    const movement = this.pointer?.move(id, x, y);
+    if (!movement || this.currentMode !== "explore") return;
+    this.camera = panCamera(this.camera, movement.dx, movement.dy);
     this.cache.clear();
-    this.needsRender = true;
+    this.requestRender();
   }
   handlePointerUp(id: number, x: number, y: number): void {
-    if (!this.pointer || this.pointer.id !== id) return;
-    const moved = Math.hypot(x - this.pointer.x, y - this.pointer.y);
+    if (this.destroyed || !this.pointer) return;
+    const pointer = this.pointer.end(id, x, y);
+    if (!pointer) return;
     this.pointer = null;
-    if (moved > 5 || !this.model) return;
+    if (pointer.distance > POINTER_CLICK_THRESHOLD || !this.model) return;
     const view = viewFromCamera(this.camera, this.width, this.height);
     let nearest: { event: AtlasEvent; distance: number } | null = null;
     for (const event of this.controller.frame.map.events) {
@@ -217,8 +243,14 @@ export class AtlasRuntime {
   get playing(): boolean { return this.controller.playing; }
   get mode(): "story" | "explore" { return this.currentMode; }
   destroy(): void {
+    if (this.destroyed) return;
     this.destroyed = true;
+    this.running = false;
+    this.needsRender = false;
+    this.model = null;
+    this.pointer = null;
     cancelAnimationFrame(this.raf);
+    this.raf = 0;
     this.controller.destroy();
     this.canvas.remove();
   }

@@ -18,9 +18,12 @@ export function layerCacheKey(view: ViewTransform, frame: ControllerFrame, theme
 export class LayerCache {
   private canvas: HTMLCanvasElement | null = null;
   private key = "";
+  private width = 0;
+  private height = 0;
+  private dpr = 0;
 
   get(key: string, width: number, height: number, dpr: number, draw: (ctx: CanvasRenderingContext2D) => void): HTMLCanvasElement {
-    if (this.canvas && this.key === key) return this.canvas;
+    if (this.canvas && this.key === key && this.width === width && this.height === height && this.dpr === dpr) return this.canvas;
     const canvas = this.canvas ?? document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(width * dpr));
     canvas.height = Math.max(1, Math.round(height * dpr));
@@ -30,6 +33,9 @@ export class LayerCache {
     draw(ctx);
     this.canvas = canvas;
     this.key = key;
+    this.width = width;
+    this.height = height;
+    this.dpr = dpr;
     return canvas;
   }
 
