@@ -49,11 +49,45 @@ interface Cluster {
   bbox: BBox;
 }
 
+interface Settings {
+  gapMs: number;
+  maxScenes: number;
+  minSceneSeconds: number;
+  maxSceneSeconds: number;
+}
+
+// A scene before presentation times are assigned.
+interface DraftScene {
+  id: string;
+  projectFrom: number;
+  projectTo: number;
+  camera: BBox;
+  layerIds: string[];
+  duration: number;
+  title?: string;
+  subtitle?: string;
+  caption?: string;
+}
+
+// A project-time gap between authored scenes. `changes` drives whether the gap
+// gets automatic beats (when it has real changes) or a single full-map shot.
+interface GapPlan {
+  anchor: string;
+  start: number;
+  end: number;
+  changes: Change[];
+  clusters: Cluster[];
+  dropped: boolean;
+}
+
 const DEFAULTS = {
   maxScenes: 40,
   minSceneSeconds: 1.2,
   maxSceneSeconds: 4,
 };
+
+const GAP_SCENE_SECONDS = 3;
+const EMPTY_SCENE_SECONDS = 5;
 
 // Code-unit comparison, not `localeCompare`: change ordering must not depend on
 // the host locale or on the ICU data available to the runtime.
@@ -77,6 +111,21 @@ function paddedBBox(bbox: BBox, fallback: BBox): BBox {
   const padX = Math.max(spanX * 0.08, 0.1);
   const padY = Math.max(spanY * 0.08, 0.1);
   return [minX - padX, minY - padY, maxX + padX, maxY + padY];
+}
+
+function clampToWindow(value: number, start: number, end: number): number {
+  return Math.min(end, Math.max(start, value));
+}
+
+function uniqueSceneId(base: string, used: Set<string>): string {
+  let candidate = base;
+  let suffix = 2;
+  while (used.has(candidate)) {
+    candidate = `${base}-${suffix}`;
+    suffix += 1;
+  }
+  used.add(candidate);
+  return candidate;
 }
 
 function collectChanges(project: AtlasProject, index: ProjectIndex): Change[] {
@@ -103,10 +152,7 @@ function collectChanges(project: AtlasProject, index: ProjectIndex): Change[] {
   return changes.sort((a, b) => a.time - b.time || compareIds(a.id, b.id));
 }
 
-function buildClusters(project: AtlasProject, changes: Change[], gapMs: number, maxScenes: number): Cluster[] {
-  if (!changes.length) {
-    return [{ changes: [], start: 0, end: 0, bbox: project.map.bbox }];
-  }
+function clusterChanges(changes: Change[], gapMs: number): Cluster[] {
   const clusters: Cluster[] = [];
   for (const change of changes) {
     const last = clusters.at(-1);
@@ -118,8 +164,21 @@ function buildClusters(project: AtlasProject, changes: Change[], gapMs: number, 
       last.bbox = unionBBox(last.bbox, change.bbox);
     }
   }
-  while (clusters.length > maxScenes) {
-    let mergeAt = 0;
+  return clusters;
+}
+
+function mergeClusterPair(left: Cluster, right: Cluster): Cluster {
+  return {
+    changes: [...left.changes, ...right.changes],
+    start: left.start,
+    end: right.end,
+    bbox: unionBBox(left.bbox, right.bbox),
+  };
+}
+
+function mergeClusters(clusters: Cluster[], maxScenes: number): void {
+  while (clusters.length > maxScenes && clusters.length > 1) {
+    let mergeAt = 1;
     let smallestGap = Infinity;
     for (let i = 1; i < clusters.length; i++) {
       const gap = clusters[i]!.start - clusters[i - 1]!.end;
@@ -130,14 +189,8 @@ function buildClusters(project: AtlasProject, changes: Change[], gapMs: number, 
     }
     const left = clusters[mergeAt - 1]!;
     const right = clusters[mergeAt]!;
-    clusters.splice(mergeAt - 1, 2, {
-      changes: [...left.changes, ...right.changes],
-      start: left.start,
-      end: right.end,
-      bbox: unionBBox(left.bbox, right.bbox),
-    });
+    clusters.splice(mergeAt - 1, 2, mergeClusterPair(left, right));
   }
-  return clusters;
 }
 
 function sceneDuration(weight: number, min: number, max: number): number {
@@ -159,6 +212,245 @@ function storyCameraBBox(project: AtlasProject, scene: NonNullable<Story["scenes
   return project.map.bbox;
 }
 
+function resolveSettings(
+  project: AtlasProject,
+  options: NarrativeOptions,
+  projectStart: number,
+  projectEnd: number,
+): Settings {
+  const auto = project.story?.auto;
+  const requestedMaxScenes = options.maxScenes ?? auto?.maxScenes ?? DEFAULTS.maxScenes;
+  return {
+    gapMs: options.gapMs ?? auto?.gapMs ?? Math.max(1, (projectEnd - projectStart) / 80),
+    // Runtime callers can bypass the schema (which requires maxScenes >= 1);
+    // a non-positive or non-finite cap would otherwise crash cluster merging.
+    maxScenes: Number.isFinite(requestedMaxScenes) ? Math.max(1, Math.floor(requestedMaxScenes)) : DEFAULTS.maxScenes,
+    minSceneSeconds: options.minSceneSeconds ?? auto?.minSceneSeconds ?? DEFAULTS.minSceneSeconds,
+    maxSceneSeconds: options.maxSceneSeconds ?? auto?.maxSceneSeconds ?? DEFAULTS.maxSceneSeconds,
+  };
+}
+
+function layoutScenes(drafts: DraftScene[]): NarrativeScene[] {
+  let elapsed = 0;
+  return drafts.map((draft) => {
+    const duration = Math.max(0.1, draft.duration);
+    const scene: NarrativeScene = {
+      id: draft.id,
+      start: elapsed,
+      end: elapsed + duration,
+      projectFrom: draft.projectFrom,
+      projectTo: draft.projectTo,
+      camera: draft.camera,
+      layerIds: draft.layerIds,
+    };
+    if (draft.title !== undefined) scene.title = draft.title;
+    if (draft.subtitle !== undefined) scene.subtitle = draft.subtitle;
+    if (draft.caption !== undefined) scene.caption = draft.caption;
+    elapsed += duration;
+    return scene;
+  });
+}
+
+function buildAutoPlan(
+  project: AtlasProject,
+  changes: Change[],
+  settings: Settings,
+  projectStart: number,
+  projectEnd: number,
+  layerIds: string[],
+): NarrativePlan {
+  if (!changes.length) {
+    const scenes = layoutScenes([
+      {
+        id: "scene-1",
+        projectFrom: projectStart,
+        projectTo: projectEnd,
+        camera: project.map.bbox,
+        layerIds: [...layerIds],
+        duration: EMPTY_SCENE_SECONDS,
+      },
+    ]);
+    return { duration: scenes.at(-1)!.end, scenes };
+  }
+  const clusters = clusterChanges(changes, settings.gapMs);
+  mergeClusters(clusters, settings.maxScenes);
+  const drafts = clusters.map((cluster, i): DraftScene => {
+    // Automatic windows are clamped to the project window on both ends so
+    // changes authored outside it cannot drag a scene past the boundaries.
+    const rawFrom = i === 0 ? projectStart : cluster.start;
+    const rawTo = i === clusters.length - 1 ? projectEnd : clusters[i + 1]!.start;
+    const projectFrom = clampToWindow(rawFrom, projectStart, projectEnd);
+    return {
+      id: `scene-${i + 1}`,
+      projectFrom,
+      projectTo: Math.max(projectFrom, clampToWindow(rawTo, projectStart, projectEnd)),
+      camera: cluster.changes.length ? paddedBBox(cluster.bbox, project.map.bbox) : project.map.bbox,
+      layerIds: [...layerIds],
+      duration: sceneDuration(cluster.changes.length, settings.minSceneSeconds, settings.maxSceneSeconds),
+    };
+  });
+  const scenes = layoutScenes(drafts);
+  return { duration: scenes.at(-1)!.end, scenes };
+}
+
+function createGapPlan(
+  anchor: string,
+  start: number,
+  end: number,
+  changes: Change[],
+  includeEnd: boolean,
+  settings: Settings,
+): GapPlan {
+  const within = changes.filter(
+    (change) => change.time >= start && (change.time < end || (includeEnd && change.time === end)),
+  );
+  return { anchor, start, end, changes: within, clusters: clusterChanges(within, settings.gapMs), dropped: false };
+}
+
+function automaticSceneCount(gap: GapPlan): number {
+  if (gap.dropped) return 0;
+  return Math.max(1, gap.clusters.length);
+}
+
+// Keeps the number of automatic scenes within `limit` without ever touching
+// authored scenes: first merge the closest pair of beats, then drop the least
+// informative gap coverage (gaps with the fewest changes, later gaps first).
+function compressGapPlans(gaps: GapPlan[], limit: number): void {
+  let total = gaps.reduce((sum, gap) => sum + automaticSceneCount(gap), 0);
+  while (total > limit) {
+    let mergeGap = -1;
+    let mergeAt = -1;
+    let smallestGap = Infinity;
+    for (let g = 0; g < gaps.length; g++) {
+      const gap = gaps[g]!;
+      if (gap.dropped) continue;
+      for (let i = 1; i < gap.clusters.length; i++) {
+        const span = gap.clusters[i]!.start - gap.clusters[i - 1]!.end;
+        if (span < smallestGap) {
+          smallestGap = span;
+          mergeGap = g;
+          mergeAt = i;
+        }
+      }
+    }
+    if (mergeGap >= 0) {
+      const clusters = gaps[mergeGap]!.clusters;
+      const left = clusters[mergeAt - 1]!;
+      const right = clusters[mergeAt]!;
+      clusters.splice(mergeAt - 1, 2, mergeClusterPair(left, right));
+      total -= 1;
+      continue;
+    }
+    let dropGap = -1;
+    for (let g = 0; g < gaps.length; g++) {
+      const gap = gaps[g]!;
+      if (gap.dropped) continue;
+      if (dropGap < 0 || gap.changes.length <= gaps[dropGap]!.changes.length) dropGap = g;
+    }
+    if (dropGap < 0) break;
+    gaps[dropGap]!.dropped = true;
+    total -= 1;
+  }
+}
+
+function gapDrafts(
+  project: AtlasProject,
+  gap: GapPlan,
+  settings: Settings,
+  layerIds: string[],
+  usedIds: Set<string>,
+): DraftScene[] {
+  if (!gap.clusters.length) {
+    return [
+      {
+        id: uniqueSceneId(`gap-${gap.anchor}`, usedIds),
+        projectFrom: gap.start,
+        projectTo: gap.end,
+        camera: project.map.bbox,
+        layerIds: [...layerIds],
+        duration: GAP_SCENE_SECONDS,
+      },
+    ];
+  }
+  return gap.clusters.map((cluster, i): DraftScene => {
+    const from = i === 0 ? gap.start : clampToWindow(cluster.start, gap.start, gap.end);
+    const to =
+      i === gap.clusters.length - 1 ? gap.end : clampToWindow(gap.clusters[i + 1]!.start, gap.start, gap.end);
+    return {
+      id: uniqueSceneId(`gap-${gap.anchor}-${i + 1}`, usedIds),
+      projectFrom: from,
+      projectTo: Math.max(from, to),
+      camera: paddedBBox(cluster.bbox, project.map.bbox),
+      layerIds: [...layerIds],
+      duration: sceneDuration(cluster.changes.length, settings.minSceneSeconds, settings.maxSceneSeconds),
+    };
+  });
+}
+
+function buildAuthoredPlan(
+  project: AtlasProject,
+  changes: Change[],
+  authored: NonNullable<Story["scenes"]>,
+  settings: Settings,
+  projectStart: number,
+  projectEnd: number,
+  layerIds: string[],
+): NarrativePlan {
+  const sorted = [...authored].sort(
+    (a, b) => parseTime(a.from) - parseTime(b.from) || compareIds(a.id, b.id),
+  );
+  const usedIds = new Set(sorted.map((scene) => scene.id));
+  const entries: Array<{ kind: "authored"; draft: DraftScene } | { kind: "gap"; gap: GapPlan }> = [];
+  const gaps: GapPlan[] = [];
+  let cursor = projectStart;
+  for (const scene of sorted) {
+    // Authored windows are clipped to both ends of the project window, then
+    // guarded against inversion. A scene authored entirely outside the window
+    // therefore collapses to an instant on the nearest boundary frame instead
+    // of producing a project range that escapes the project.
+    const projectFrom = clampToWindow(parseTime(scene.from), projectStart, projectEnd);
+    const projectTo = Math.max(projectFrom, clampToWindow(parseTime(scene.to), projectStart, projectEnd));
+    if (projectFrom > cursor) {
+      const gap = createGapPlan(scene.id, cursor, projectFrom, changes, false, settings);
+      gaps.push(gap);
+      entries.push({ kind: "gap", gap });
+    }
+    entries.push({
+      kind: "authored",
+      draft: {
+        id: scene.id,
+        projectFrom,
+        projectTo,
+        camera: storyCameraBBox(project, scene),
+        layerIds: scene.layers ? [...scene.layers] : [...layerIds],
+        duration: scene.durationSeconds ?? 5,
+        ...(scene.title !== undefined ? { title: scene.title } : {}),
+        ...(scene.subtitle !== undefined ? { subtitle: scene.subtitle } : {}),
+        ...(scene.caption !== undefined ? { caption: scene.caption } : {}),
+      },
+    });
+    cursor = Math.max(cursor, projectTo);
+  }
+  if (cursor < projectEnd) {
+    const gap = createGapPlan("end", cursor, projectEnd, changes, true, settings);
+    gaps.push(gap);
+    entries.push({ kind: "gap", gap });
+  }
+
+  compressGapPlans(gaps, settings.maxScenes);
+
+  const drafts: DraftScene[] = [];
+  for (const entry of entries) {
+    if (entry.kind === "authored") {
+      drafts.push(entry.draft);
+    } else if (!entry.gap.dropped) {
+      drafts.push(...gapDrafts(project, entry.gap, settings, layerIds, usedIds));
+    }
+  }
+  const scenes = layoutScenes(drafts);
+  return { duration: scenes.at(-1)!.end, scenes };
+}
+
 export function buildNarrative(
   project: AtlasProject,
   index: ProjectIndex,
@@ -166,94 +458,15 @@ export function buildNarrative(
 ): NarrativePlan {
   const projectStart = parseTime(project.time.start);
   const projectEnd = parseTime(project.time.end);
-  const minDuration = options.minSceneSeconds ?? DEFAULTS.minSceneSeconds;
-  const maxDuration = options.maxSceneSeconds ?? DEFAULTS.maxSceneSeconds;
+  const settings = resolveSettings(project, options, projectStart, projectEnd);
   const layerIds = project.layers.filter((layer) => layer.visible !== false).map((layer) => layer.id);
+  const changes = collectChanges(project, index);
 
   const authored = project.story?.scenes;
   if (authored?.length) {
-    const scenes = [...authored]
-      .sort((a, b) => parseTime(a.from) - parseTime(b.from) || compareIds(a.id, b.id))
-      .map((scene) => {
-        // Authored windows are clipped to both ends of the project window, then
-        // guarded against inversion. A scene authored entirely outside the window
-        // therefore collapses to an instant on the nearest boundary frame instead
-        // of producing a project range that escapes the project.
-        const projectFrom = Math.min(projectEnd, Math.max(projectStart, parseTime(scene.from)));
-        const projectTo = Math.max(projectFrom, Math.min(projectEnd, parseTime(scene.to)));
-        return {
-          id: scene.id,
-          title: scene.title,
-          subtitle: scene.subtitle,
-          caption: scene.caption,
-          projectFrom,
-          projectTo,
-          duration: scene.durationSeconds ?? 5,
-          camera: storyCameraBBox(project, scene),
-          layerIds: scene.layers ?? layerIds,
-        };
-      });
-    const filled: Array<NarrativeScene & { duration?: number }> = [];
-    let cursor = projectStart;
-    for (const scene of scenes) {
-      if (scene.projectFrom > cursor) {
-        filled.push({
-          id: `gap-${scene.id}`,
-          start: 0,
-          end: 0,
-          projectFrom: cursor,
-          projectTo: scene.projectFrom,
-          camera: project.map.bbox,
-          layerIds,
-          duration: 3,
-        });
-      }
-      filled.push({ ...scene, start: 0, end: 0 });
-      cursor = Math.max(cursor, scene.projectTo);
-    }
-    if (cursor < projectEnd) {
-      filled.push({
-        id: "gap-end",
-        start: 0,
-        end: 0,
-        projectFrom: cursor,
-        projectTo: projectEnd,
-        camera: project.map.bbox,
-        layerIds,
-        duration: 3,
-      });
-    }
-    let elapsed = 0;
-    const timeline = filled.map((scene) => {
-      const duration = Math.max(0.1, (scene as { duration?: number }).duration ?? 5);
-      const result: NarrativeScene = { ...scene, start: elapsed, end: elapsed + duration };
-      delete (result as { duration?: number }).duration;
-      elapsed += duration;
-      return result;
-    });
-    return { duration: elapsed, scenes: timeline };
+    return buildAuthoredPlan(project, changes, authored, settings, projectStart, projectEnd, layerIds);
   }
-
-  const gapMs = options.gapMs ?? Math.max(1, (projectEnd - projectStart) / 80);
-  const clusters = buildClusters(project, collectChanges(project, index), gapMs, options.maxScenes ?? DEFAULTS.maxScenes);
-  let elapsed = 0;
-  const scenes = clusters.map((cluster, i) => {
-    const duration = cluster.changes.length === 0 ? 5 : sceneDuration(cluster.changes.length, minDuration, maxDuration);
-    const projectFrom = i === 0 ? projectStart : cluster.start;
-    const projectTo = i === clusters.length - 1 ? projectEnd : clusters[i + 1]!.start;
-    const result: NarrativeScene = {
-      id: `scene-${i + 1}`,
-      start: elapsed,
-      end: elapsed + duration,
-      projectFrom,
-      projectTo: Math.max(projectFrom, projectTo),
-      camera: cluster.changes.length ? paddedBBox(cluster.bbox, project.map.bbox) : project.map.bbox,
-      layerIds,
-    };
-    elapsed += duration;
-    return result;
-  });
-  return { duration: elapsed, scenes };
+  return buildAutoPlan(project, changes, settings, projectStart, projectEnd, layerIds);
 }
 
 export function narrativeAt(plan: NarrativePlan, presentationTime: number): NarrativeMoment {
