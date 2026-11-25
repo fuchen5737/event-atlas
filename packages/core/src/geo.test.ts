@@ -20,6 +20,12 @@ describe("projection", () => {
     expect(lat).toBeCloseTo(39.9);
   });
 
+  test("equirectangular is the identity map in degrees", () => {
+    // Absolute, not round-trip: a fall-through that sent equirectangular through
+    // another branch would still round-trip but would not reproduce this pair.
+    expect(projectPoint(equirectangular, 116.4, 39.9)).toEqual([116.4, 39.9]);
+  });
+
   test("mercator round-trips a mid-latitude point", () => {
     const map: AtlasProject["map"] = { ...equirectangular, projection: "mercator" };
     const [x, y] = projectPoint(map, 121.5, 31.2);
@@ -28,12 +34,34 @@ describe("projection", () => {
     expect(lat).toBeCloseTo(31.2);
   });
 
+  test("mercator maps a mid-latitude point to its absolute y", () => {
+    const map: AtlasProject["map"] = { ...equirectangular, projection: "mercator" };
+    const [x, y] = projectPoint(map, 121.5, 31.2);
+    expect(x).toBeCloseTo(121.5, 10);
+    // y = ln(tan(pi/4 + lat/2)) * 180/pi with lat = 31.2 deg:
+    //   ln(tan(45 deg + 15.6 deg)) = 0.5736272... -> 32.86711297554795.
+    // An identity projection would return 31.2 here, and a y-axis flip or a
+    // degree/radian slip would miss by a wide margin.
+    expect(y).toBeCloseTo(32.86711297554795, 10);
+  });
+
   test("albers round-trips a point inside the bbox", () => {
     const map: AtlasProject["map"] = { ...equirectangular, projection: "albers" };
     const [x, y] = projectPoint(map, 110, 35);
     const [lon, lat] = unprojectPoint(map, x, y);
     expect(lon).toBeCloseTo(110);
     expect(lat).toBeCloseTo(35);
+  });
+
+  test("albers uses the default central meridian and standard parallels", () => {
+    const map: AtlasProject["map"] = { ...equirectangular, projection: "albers" };
+    const [x, y] = projectPoint(map, 110, 35);
+    // Defaults lon0 = 105, lat0 = 35, lat1 = 25, lat2 = 47, which give
+    // n = 0.576985..., rho0 = 1.394..., and a 5-degree offset from the central
+    // meridian. Any other lon0 (0, or 110 itself) or an identity short-circuit
+    // moves x by ~0.07 or more, far beyond the 1e-10 tolerance.
+    expect(x).toBeCloseTo(0.07017469262684053, 10);
+    expect(y).toBeCloseTo(0.0017670747667968278, 10);
   });
 });
 
@@ -48,11 +76,28 @@ describe("bbox helpers", () => {
 
   test("fits a bbox with padding and keeps y pointing up", () => {
     const view = fitBBox([100, 30, 110, 40], 1000, 600, 0.1);
-    expect(view.s).toBeGreaterThan(0);
-    // Screen y grows downward, so the northern edge (lat 40) must map above the
-    // southern edge (lat 30). The brief's assertion had the operands swapped:
-    // (ty - 30s) - (ty - 40s) = 10s > 0, so it can never hold.
-    expect(view.ty - 40 * view.s).toBeLessThan(view.ty - 30 * view.s);
+    // Both spans are 10, inner box is 800x480, so the height limits the scale:
+    // s = 480 / 10 = 48. Centering on (105, 35) gives
+    //   tx = 500 - 105 * 48 = -4540, ty = 300 + 35 * 48 = 1980.
+    expect(view.s).toBeCloseTo(48, 10);
+    expect(view.tx).toBeCloseTo(-4540, 10);
+    expect(view.ty).toBeCloseTo(1980, 10);
+    // Screen y = ty - y * s, so the northern edge (lat 40) sits at 60 and the
+    // southern edge (lat 30) at 540: north is up, and 10% of 600 px is left as
+    // margin at the top and bottom (60 px each).
+    expect(view.ty - 40 * view.s).toBeCloseTo(60, 10);
+    expect(view.ty - 30 * view.s).toBeCloseTo(540, 10);
+  });
+
+  test("padding shrinks the fitted scale", () => {
+    // Without padding the same bbox fills the full height: s = 600 / 10 = 60.
+    // This is what distinguishes a real padding computation from one that
+    // ignores its fourth argument.
+    const padded = fitBBox([100, 30, 110, 40], 1000, 600, 0.1);
+    const unpadded = fitBBox([100, 30, 110, 40], 1000, 600, 0);
+    expect(unpadded.s).toBeCloseTo(60, 10);
+    expect(padded.s).not.toBeCloseTo(unpadded.s, 10);
+    expect(padded.s).toBeLessThan(unpadded.s);
   });
 
   test("albers round-trips both hemispheres of the bbox and a second latitude", () => {
