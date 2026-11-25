@@ -11,7 +11,11 @@ export type BasemapAsset =
   | { kind: "raster"; image: HTMLImageElement; bbox: BBox };
 
 export function assertLocalAsset(src: string): void {
-  if (/^(?:https?:)?\/\//i.test(src)) throw new Error(`Asset must be local: ${src}`);
+  const normalized = src.replace(/\\/g, "/");
+  const scheme = normalized.match(/^([a-z][a-z\d+.-]*):/i)?.[1]?.toLowerCase();
+  if (normalized.startsWith("//") || (scheme && scheme !== "data" && scheme !== "blob")) {
+    throw new Error(`Asset must be local: ${src}`);
+  }
 }
 
 export async function loadBasemap(ref: BasemapRef, fetchImpl: typeof fetch = fetch): Promise<BasemapAsset> {

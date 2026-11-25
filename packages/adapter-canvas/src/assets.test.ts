@@ -31,6 +31,22 @@ describe("offline assets", () => {
     expect(() => assertLocalAsset("//example.com/map.geojson")).toThrow(/local/);
   });
 
+  test.each([
+    ["protocol-relative URL", "//example.com/map.geojson"],
+    ["backslash protocol-relative URL", "\\\\example.com\\map.geojson"],
+    ["backslash-normalized HTTPS URL", "https:\\example.com\\map.geojson"],
+    ["FTP URL", "ftp://example.com/map.geojson"],
+    ["JavaScript URL", "javascript:alert(1)"],
+  ])("rejects a non-local %s", (_label, src) => {
+    expect(() => assertLocalAsset(src)).toThrow(/local/);
+  });
+
+  test("accepts blob URLs and relative paths containing backslashes", () => {
+    expect(() => assertLocalAsset("blob:https://example.com/asset-id")).not.toThrow();
+    expect(() => assertLocalAsset("data\\basemap.geojson")).not.toThrow();
+    expect(() => assertLocalAsset("..\\assets\\map.geojson")).not.toThrow();
+  });
+
   test("loads a local GeoJSON basemap", async () => {
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ type: "FeatureCollection", features: [] })));
     const result = await loadBasemap({ kind: "geojson", src: "data/map.geojson" }, fetchImpl);

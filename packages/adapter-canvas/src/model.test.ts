@@ -85,7 +85,11 @@ describe("buildRenderModel", () => {
       id: "region",
       geometry: { type: "Point", coordinates: [2, 2] },
       scale: { type: "categorical" as const, stops: [{ value: "low", color: "#00ff00" }] },
-      states: [{ time: "1970-01-01", value: "low" }],
+      states: [
+        { time: "1970-01-01", value: "low" },
+        { time: "1970-01-01T00:00:01Z", value: "medium" },
+        { time: "1970-01-01T00:01:00Z", value: "high" },
+      ],
     };
     project.events.push(event);
     project.routes.push(route);
@@ -96,6 +100,12 @@ describe("buildRenderModel", () => {
     expect(model.routes.get("route")?.route).toBe(route);
     expect(model.routes.get("route")?.points.map((point) => point.time)).toEqual([0, 1000]);
     expect(model.regions.get("region")?.series).toBe(series);
+    expect(model.regions.get("region")?.stateTimes).toEqual([0, 1000, 60000]);
+    expect(series.states.map((state) => state.time)).toEqual([
+      "1970-01-01",
+      "1970-01-01T00:00:01Z",
+      "1970-01-01T00:01:00Z",
+    ]);
     series.states[0]!.time = "invalid";
     expect(() => buildRenderModel(project, basemap, () => new TestPath() as unknown as Path2D)).toThrow(/Invalid project time/);
   });

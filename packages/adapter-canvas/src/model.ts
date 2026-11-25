@@ -31,6 +31,7 @@ export interface ProjectedRoute {
 export interface ProjectedRegion {
   id: string;
   series: RegionSeries;
+  stateTimes: number[];
   bbox?: BBox;
   path?: Path2D;
 }
@@ -186,7 +187,7 @@ export function buildRenderModel(
   }
 
   for (const series of project.regions) {
-    for (const state of series.states) parseTime(state.time);
+    const stateTimes = series.states.map((state) => parseTime(state.time));
     let bbox: BBox | undefined;
     let path: Path2D | undefined;
     if (series.geometry) {
@@ -198,7 +199,7 @@ export function buildRenderModel(
       bbox = place?.bbox;
       path = place?.path;
     }
-    regions.set(series.id, { id: series.id, series, bbox, path });
+    regions.set(series.id, { id: series.id, series, stateTimes, bbox, path });
   }
 
   if (basemap.kind === "geojson") {
