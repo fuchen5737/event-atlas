@@ -1,0 +1,91 @@
+import { createController, type ControllerEvent } from "@event-atlas/core";
+import { validateProject, type AtlasProject } from "@event-atlas/schema";
+import { AtlasRuntime } from "./runtime.js";
+import { createUI } from "./ui.js";
+import { resolveTheme } from "./theme.js";
+import type { AtlasEventName, AtlasInstance, CreateAtlasOptions } from "./types.js";
+
+export function assertValidProject(project: AtlasProject): AtlasProject {
+  const result = validateProject(project);
+  if (!result.ok) throw new Error(`Invalid Event Atlas project: ${result.errors.join("; ")}`);
+  return result.project;
+}
+
+export function createAtlas(container: HTMLElement, options: CreateAtlasOptions): AtlasInstance {
+  const project = assertValidProject(options.project);
+  const root = document.createElement("div");
+  root.className = "event-atlas-root";
+  root.tabIndex = 0;
+  root.setAttribute("role", "region");
+  root.setAttribute("aria-label", project.title);
+  container.append(root);
+
+  const controller = createController(project, { reduceMotion: options.reduceMotion });
+  let ui: ReturnType<typeof createUI>;
+  const selectHandlers = new Set<(payload: unknown) => void>();
+  const runtime = new AtlasRuntime(root, {
+    project,
+    controller,
+    reduceMotion: options.reduceMotion,
+    mode: options.mode,
+    theme: resolveTheme(options.theme),
+    onSelect: (event) => {
+      ui.showSelection(event);
+      for (const handler of selectHandlers) handler(event);
+    },
+  });
+  ui = createUI(root, runtime, project, { controls: options.controls });
+  runtime.setFrameHandler((frame) => ui.sync(frame));
+
+  const observer = new ResizeObserver(() => runtime.resize());
+  observer.observe(root);
+  const ready = runtime.ready.then(() => {
+    ui.sync(runtime.frame);
+    runtime.start();
+  });
+
+  const listeners = new Map<ControllerEvent, Set<(payload: unknown) => void>>();
+  const on = (event: AtlasEventName, handler: (payload: unknown) => void) => {
+    if (event === "select") {
+      selectHandlers.add(handler);
+      return () => selectHandlers.delete(handler);
+    }
+    let set = listeners.get(event);
+    if (!set) {
+      set = new Set();
+      listeners.set(event, set);
+      controller.on(event, (payload) => {
+        for (const listener of set!) listener(payload);
+      });
+    }
+    set.add(handler);
+    return () => set!.delete(handler);
+  };
+
+  if (new URLSearchParams(location.search).has("debug")) {
+    (window as unknown as { __atlasDebug?: unknown }).__atlasDebug = { runtime, controller, project, renderOnce: () => runtime.renderOnce() };
+  }
+
+  return {
+    ready,
+    get duration() { return runtime.duration; },
+    get playing() { return runtime.playing; },
+    get frame() { return runtime.frame; },
+    get mode() { return runtime.mode; },
+    play: () => runtime.play(),
+    pause: () => runtime.pause(),
+    seek: (seconds) => runtime.seek(seconds),
+    seekProject: (time) => runtime.seekProject(time),
+    setLayers: (ids) => runtime.setLayers(ids),
+    setMode: (mode) => { runtime.setMode(mode); ui.setMode(mode); },
+    on,
+    destroy() {
+      observer.disconnect();
+      ui.destroy();
+      runtime.destroy();
+      root.remove();
+      listeners.clear();
+      selectHandlers.clear();
+    },
+  };
+}

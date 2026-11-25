@@ -1,0 +1,13 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "name": "Demo land" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[70,15],[140,15],[140,55],[70,55],[70,15]]]
+      }
+    }
+  ]
+}

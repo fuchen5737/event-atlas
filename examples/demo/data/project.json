@@ -1,0 +1,50 @@
+{
+  "id": "demo",
+  "version": 1,
+  "title": "Event Atlas Demo",
+  "time": { "start": "2020-01-01", "end": "2020-12-31" },
+  "map": {
+    "bbox": [70, 15, 140, 55],
+    "projection": "equirectangular",
+    "basemap": { "kind": "geojson", "src": "data/basemap.geojson", "attribution": "Event Atlas demo" }
+  },
+  "entities": [{ "id": "org", "name": "Demo organization", "kind": "organization" }],
+  "places": [
+    { "id": "west", "name": "West", "coords": [90, 35] },
+    { "id": "east", "name": "East", "coords": [125, 35] }
+  ],
+  "events": [
+    { "id": "demo-1", "time": "2020-02-01", "placeId": "west", "type": "start", "title": "Start", "entityIds": ["org"], "magnitude": 1, "sourceIds": ["demo"] },
+    { "id": "demo-2", "time": "2020-08-01", "placeId": "east", "type": "end", "title": "End", "entityIds": ["org"], "magnitude": 2, "sourceIds": ["demo"] }
+  ],
+  "routes": [
+    {
+      "id": "demo-route",
+      "mode": "arrow",
+      "entityId": "org",
+      "points": [
+        { "time": "2020-02-01", "coords": [90, 35] },
+        { "time": "2020-08-01", "coords": [125, 35] }
+      ],
+      "sourceIds": ["demo"]
+    }
+  ],
+  "regions": [
+    {
+      "id": "demo-region",
+      "geometry": { "type": "Polygon", "coordinates": [[[85,25],[130,25],[130,45],[85,45],[85,25]]] },
+      "scale": { "type": "categorical", "stops": [{ "value": "idle", "color": "#2f6f4f" }, { "value": "active", "color": "#b23a48" }] },
+      "states": [
+        { "time": "2020-02-01", "value": "active" },
+        { "time": "2020-08-01", "value": "idle" }
+      ],
+      "sourceIds": ["demo"]
+    }
+  ],
+  "layers": [
+    { "id": "regions-main", "kind": "regions", "from": "regions" },
+    { "id": "routes-main", "kind": "routes", "from": "routes" },
+    { "id": "points-main", "kind": "points", "from": "events" }
+  ],
+  "sources": [{ "id": "demo", "title": "Event Atlas synthetic demo", "license": "CC0-1.0" }]
+}
