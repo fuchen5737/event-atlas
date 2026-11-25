@@ -1,0 +1,196 @@
+import type { AtlasProject } from "@event-atlas/schema";
+
+import { indexProject } from "./index-project.js";
+import {
+  buildNarrative,
+  narrativeAt,
+  presentationTimeForProject,
+  type NarrativeOptions,
+  type NarrativeScene,
+} from "./narrative.js";
+import { type MapSnapshot, stateAt } from "./state.js";
+import { parseTime } from "./time.js";
+
+export type ControllerEvent = "timechange" | "scenechange" | "playstatechange";
+export type Unsubscribe = () => void;
+
+export interface ControllerOptions {
+  /**
+   * Reserved for camera transitions, which live outside this controller (see
+   * `camera.ts`). The controller publishes it unchanged so the adapter layer can
+   * read one options object; it does not alter playback here.
+   */
+  reduceMotion?: boolean;
+  narrative?: NarrativeOptions;
+}
+
+export interface ControllerFrame {
+  presentationTime: number;
+  projectTime: number;
+  scene: NarrativeScene;
+  map: MapSnapshot;
+  layerIds: string[];
+}
+
+export interface AtlasController {
+  readonly duration: number;
+  readonly frame: ControllerFrame;
+  readonly playing: boolean;
+  play(): void;
+  pause(): void;
+  seek(seconds: number): void;
+  seekProject(time: string | number): void;
+  setLayers(ids: string[]): void;
+  on(event: ControllerEvent, handler: (payload: unknown) => void): Unsubscribe;
+  advance(dt: number): void;
+  destroy(): void;
+}
+
+export function createController(project: AtlasProject, options: ControllerOptions = {}): AtlasController {
+  // `indexProject` and `buildNarrative` both run once: the index is immutable
+  // after this point and the plan is a pure function of it.
+  const index = indexProject(project);
+  const plan = buildNarrative(project, index, options.narrative);
+  const listeners = new Map<ControllerEvent, Set<(payload: unknown) => void>>();
+  let presentationTime = 0;
+  let playing = false;
+  let currentSceneId = "";
+  let layerIds = project.layers.filter((layer) => layer.visible !== false).map((layer) => layer.id);
+  let destroyed = false;
+
+  function emit(event: ControllerEvent, payload: unknown): void {
+    const handlers = listeners.get(event);
+    if (!handlers) return;
+    // Snapshot the set: a handler may unsubscribe itself or a sibling, and
+    // mutating a Set mid-iteration would silently skip handlers. A handler may
+    // also destroy the controller, after which no further handler may run.
+    for (const handler of [...handlers]) {
+      if (destroyed) return;
+      if (handlers.has(handler)) handler(payload);
+    }
+  }
+
+  // One frame costs a `narrativeAt` plus a `stateAt`, and `stateAt` re-parses
+  // `endTime` for every visible event. A single advance used to build the frame
+  // twice (once for the scene-change check, once for the `timechange` payload),
+  // so a frame is built once per write, cached until the next write, and shared
+  // by the getter and both event payloads.
+  let latest: ControllerFrame | null = null;
+
+  function buildFrame(): ControllerFrame {
+    const moment = narrativeAt(plan, presentationTime);
+    return {
+      presentationTime,
+      projectTime: moment.projectTime,
+      scene: moment.scene,
+      map: stateAt(index, moment.projectTime),
+      // Copied, not aliased: a listener that mutates a payload must not be able
+      // to change the controller's own layer selection.
+      layerIds: [...layerIds],
+    };
+  }
+
+  function currentFrame(): ControllerFrame {
+    latest ??= buildFrame();
+    return latest;
+  }
+
+  function syncScene(snapshot: ControllerFrame): void {
+    if (snapshot.scene.id === currentSceneId) return;
+    currentSceneId = snapshot.scene.id;
+    emit("scenechange", snapshot);
+  }
+
+  function setTime(next: number): void {
+    // `seek`/`advance` sanitise their input, but `setTime` is the single funnel
+    // for every write to `presentationTime`, so it owns the final guard: a NaN
+    // would poison the clamp (`Math.min` propagates it) and leave playback
+    // stuck at an unusable time forever.
+    if (Number.isNaN(next)) return;
+    presentationTime = Math.min(plan.duration, Math.max(0, next));
+    latest = buildFrame();
+    syncScene(latest);
+    emit("timechange", latest);
+  }
+
+  function setPlaying(next: boolean): void {
+    if (playing === next) return;
+    playing = next;
+    emit("playstatechange", { playing });
+  }
+
+  return {
+    get duration() {
+      return plan.duration;
+    },
+    get frame() {
+      return currentFrame();
+    },
+    get playing() {
+      return playing;
+    },
+    play() {
+      if (destroyed) return;
+      // Replaying from the end rewinds to zero, which emits; a listener may
+      // destroy the controller, so the state change is re-checked afterwards.
+      if (presentationTime >= plan.duration) setTime(0);
+      if (destroyed) return;
+      setPlaying(true);
+    },
+    pause() {
+      if (destroyed) return;
+      setPlaying(false);
+    },
+    seek(seconds) {
+      if (destroyed) return;
+      // ±Infinity clamps to the ends; NaN means "no time given" and leaves the
+      // playhead alone rather than jumping to zero.
+      if (Number.isNaN(seconds)) return;
+      setTime(seconds);
+    },
+    seekProject(time) {
+      if (destroyed) return;
+      // Parse before pausing: an invalid time throws `AtlasTimeError` and must
+      // leave the controller exactly as it was, still playing if it was.
+      const target = presentationTimeForProject(plan, parseTime(time));
+      setPlaying(false);
+      setTime(target);
+    },
+    setLayers(ids) {
+      if (destroyed) return;
+      layerIds = [...new Set(ids)];
+      // No dedicated layer event in the published interface, so a layer change
+      // is reported as a timechange with the new layer set.
+      latest = buildFrame();
+      emit("timechange", latest);
+    },
+    on(event, handler) {
+      if (destroyed) return () => {};
+      let set = listeners.get(event);
+      if (!set) {
+        set = new Set();
+        listeners.set(event, set);
+      }
+      set.add(handler);
+      return () => set!.delete(handler);
+    },
+    advance(dt) {
+      if (destroyed || !playing) return;
+      // A non-finite dt is dropped instead of being clamped: `Math.max(0, NaN)`
+      // is NaN, which would freeze the playhead and never reach the end, and
+      // ±Infinity would jump straight to the last frame. A zero or negative dt
+      // is a no-op so no spurious timechange is emitted.
+      if (!Number.isFinite(dt) || dt <= 0) return;
+      setTime(presentationTime + dt);
+      if (presentationTime >= plan.duration) setPlaying(false);
+    },
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      playing = false;
+      listeners.clear();
+      // `latest` is kept: the last frame stays readable after destroy (the
+      // playhead is frozen, so it stays correct) without rebuilding it.
+    },
+  };
+}

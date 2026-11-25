@@ -33,3 +33,11 @@ export {
   type NarrativePlan,
   type NarrativeScene,
 } from "./narrative.js";
+export {
+  createController,
+  type AtlasController,
+  type ControllerEvent,
+  type ControllerFrame,
+  type ControllerOptions,
+  type Unsubscribe,
+} from "./controller.js";
