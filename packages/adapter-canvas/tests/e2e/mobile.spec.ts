@@ -32,19 +32,52 @@ test.afterEach(async ({ page }) => {
   expect(externalRequests.get(page) ?? []).toEqual([]);
 });
 
-test.describe("390x844 mobile viewport", () => {
+test.describe("390x844 mobile viewport with safe-area insets", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("layout, event list, and event card remain within the viewport", async ({ page }) => {
+  test("controls and event card remain within the emulated safe area", async ({ page }) => {
+    const session = await page.context().newCDPSession(page);
+    // This is the protocol command supported by Chromium. Do not catch send
+    // errors: an unavailable command must fail the test rather than skip evidence.
+    await session.send("Emulation.setSafeAreaInsetsOverride", {
+      insets: { top: 44, bottom: 34, right: 0, left: 0 },
+    });
     await page.goto("/examples/demo/?debug");
     await page.waitForFunction(() => Boolean((window as unknown as { __atlasDebug?: unknown }).__atlasDebug));
     await expect(page.locator("canvas")).toBeVisible();
 
-    const layout = await page.evaluate(() => {
+    const resolvedInsets = await page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.style.cssText = [
+        "position:fixed",
+        "width:0",
+        "height:0",
+        "visibility:hidden",
+        "padding-top:env(safe-area-inset-top)",
+        "padding-bottom:env(safe-area-inset-bottom)",
+        "padding-right:env(safe-area-inset-right)",
+        "padding-left:env(safe-area-inset-left)",
+      ].join(";");
+      document.body.append(probe);
+      const style = getComputedStyle(probe);
+      const insets = {
+        top: Number.parseFloat(style.paddingTop),
+        bottom: Number.parseFloat(style.paddingBottom),
+        right: Number.parseFloat(style.paddingRight),
+        left: Number.parseFloat(style.paddingLeft),
+      };
+      probe.remove();
+      return insets;
+    });
+    expect(resolvedInsets).toEqual({ top: 44, bottom: 34, right: 0, left: 0 });
+
+    const safeViewport = { left: 0, top: 44, right: 390, bottom: 810 };
+    const layout = await page.evaluate((bounds) => {
       const selectors = ".event-atlas-controls, .event-atlas-controls button, .event-atlas-controls input";
       const outside = [...document.querySelectorAll(selectors)].flatMap((element) => {
         const rect = element.getBoundingClientRect();
-        if (rect.left < 0 || rect.top < 0 || rect.right > innerWidth || rect.bottom > innerHeight) {
+        if (rect.left < bounds.left || rect.top < bounds.top
+          || rect.right > bounds.right || rect.bottom > bounds.bottom) {
           return [{ selector: element.className || element.tagName, rect: rect.toJSON() }];
         }
         return [];
@@ -56,7 +89,7 @@ test.describe("390x844 mobile viewport", () => {
         bodyWidth: document.body.scrollWidth,
         outside,
       };
-    });
+    }, safeViewport);
     expect(layout.viewportWidth).toBe(390);
     expect(layout.viewportHeight).toBe(844);
     expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth);
@@ -79,9 +112,9 @@ test.describe("390x844 mobile viewport", () => {
     const box = await card.boundingBox();
     expect(box).not.toBeNull();
     if (!box) throw new Error("Expected event card bounds");
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.y).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(390);
-    expect(box.y + box.height).toBeLessThanOrEqual(844);
+    expect(box.x).toBeGreaterThanOrEqual(safeViewport.left);
+    expect(box.y).toBeGreaterThanOrEqual(safeViewport.top);
+    expect(box.x + box.width).toBeLessThanOrEqual(safeViewport.right);
+    expect(box.y + box.height).toBeLessThanOrEqual(safeViewport.bottom);
   });
 });
