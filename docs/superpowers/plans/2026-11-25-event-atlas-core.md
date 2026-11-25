@@ -34,13 +34,6 @@ event-atlas/
 ├── NOTICE
 ├── README.md
 └── packages/
-    ├── schema/
-    │   ├── package.json
-    │   ├── src/index.ts
-    │   ├── src/project-schema.ts
-    │   ├── src/validate.ts
-    │   ├── src/fixtures.ts
-    │   └── src/validate.test.ts
     └── core/
         ├── package.json
         ├── src/index.ts
@@ -57,7 +50,21 @@ event-atlas/
         ├── src/camera.ts
         ├── src/camera.test.ts
         ├── src/controller.ts
-        └── src/controller.test.ts
+        ├── src/controller.test.ts
+        ├── src/release-packaging.test.ts
+        ├── LICENSE
+        └── NOTICE
+    schema/
+        ├── package.json
+        ├── LICENSE
+        ├── NOTICE
+        └── src/
+            ├── index.ts
+            ├── project-schema.ts
+            ├── time-grammar.ts
+            ├── validate.ts
+            ├── validate.test.ts
+            └── fixtures.ts
 ```
 
 ---
@@ -2278,6 +2285,115 @@ git commit -m "docs: document and build event-atlas core"
 
 ---
 
+### Task 10: Make both packages release-packable
+
+**Files:**
+- Create: `event-atlas/packages/schema/LICENSE`
+- Create: `event-atlas/packages/schema/NOTICE`
+- Create: `event-atlas/packages/core/LICENSE`
+- Create: `event-atlas/packages/core/NOTICE`
+- Modify: `event-atlas/packages/schema/package.json`
+- Modify: `event-atlas/packages/core/package.json`
+- Test: `event-atlas/packages/core/src/release-packaging.test.ts`
+
+**Interfaces:**
+- Consumes: root `LICENSE` and `NOTICE`; existing `build` scripts.
+- Produces: each package tarball contains `dist/index.js`, `dist/index.d.ts`, `LICENSE`, `NOTICE`, and `package.json`; `npm pack` from a clean checkout runs the package build through `prepack`.
+
+- [ ] **Step 1: Write the failing packaging test**
+
+`event-atlas/packages/core/src/release-packaging.test.ts`:
+
+```ts
+import { existsSync, readFileSync } from "node:fs";
+import { describe, expect, test } from "vitest";
+
+const root = new URL("../../../", import.meta.url);
+
+for (const name of ["schema", "core"]) {
+  const dir = new URL(`packages/${name}/`, root);
+  const manifest = JSON.parse(readFileSync(new URL("package.json", dir), "utf8")) as {
+    license?: string;
+    engines?: { node?: string };
+    files?: string[];
+    prepack?: string;
+  };
+
+  describe(`${name} release packaging`, () => {
+    test("declares the license, runtime floor and published files", () => {
+      expect(manifest.license).toBe("Apache-2.0");
+      expect(manifest.engines?.node).toBe(">=20.19");
+      expect(manifest.files).toEqual(["dist", "LICENSE", "NOTICE"]);
+    });
+
+    test("builds before packing and ships license files", () => {
+      expect(manifest.prepack).toBe("npm run build");
+      expect(existsSync(new URL("LICENSE", dir))).toBe(true);
+      expect(existsSync(new URL("NOTICE", dir))).toBe(true);
+    });
+  });
+}
+```
+
+- [ ] **Step 2: Run the test and verify it fails**
+
+Run:
+
+```bash
+npm test -- packages/core/src/release-packaging.test.ts
+```
+
+Expected: FAIL because the package manifests do not declare `files`/`prepack` and the package-local license files do not exist.
+
+- [ ] **Step 3: Copy the license files into both packages**
+
+Run:
+
+```bash
+cp LICENSE packages/schema/LICENSE
+cp NOTICE packages/schema/NOTICE
+cp LICENSE packages/core/LICENSE
+cp NOTICE packages/core/NOTICE
+```
+
+- [ ] **Step 4: Update both package manifests**
+
+In each of `packages/schema/package.json` and `packages/core/package.json`, add:
+
+```json
+"files": ["dist", "LICENSE", "NOTICE"],
+"prepack": "npm run build"
+```
+
+Keep the existing `license` and `engines` fields unchanged.
+
+- [ ] **Step 5: Verify tests, typecheck, build and tarballs**
+
+Run:
+
+```bash
+npm test
+npm run typecheck
+npm run build
+npm pack --dry-run --json -w @event-atlas/schema
+npm pack --dry-run --json -w @event-atlas/core
+```
+
+Expected:
+- all tests pass;
+- typecheck and build exit 0;
+- each dry-run file list contains `dist/index.js`, `dist/index.d.ts`, `LICENSE`, `NOTICE`, and `package.json`;
+- neither dry-run file list contains `src/` or `*.test.ts`.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add packages/schema/LICENSE packages/schema/NOTICE packages/schema/package.json packages/core/LICENSE packages/core/NOTICE packages/core/package.json packages/core/src/release-packaging.test.ts
+git commit -m "build: make event-atlas packages release-packable"
+```
+
+---
+
 ## Self-Review
 
 **Spec coverage for this core plan:**
@@ -2289,6 +2405,7 @@ git commit -m "docs: document and build event-atlas core"
 - Automatic narrative plus authored scenes and gap filling: Task 6.
 - Bounded camera transitions and reduced motion: Task 7.
 - Framework-free `createAtlas`-level controller API, play/pause/seek/layers/events: Task 8. The Canvas `createAtlas(container, …)` wrapper belongs to the adapter plan.
+- Release packaging: Task 10.
 - Offline, rendering components, controls, examples, performance budgets and public demo: adapter plan.
 
 **Not covered here, intentionally:** Canvas rendering, DOM, examples, Playwright, offline request tests, visual accessibility, docs site. Those are the second plan and must be written after this core package passes its tests.
