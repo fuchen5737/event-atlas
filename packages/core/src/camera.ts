@@ -19,6 +19,13 @@ export interface CameraMoveResult {
   done: boolean;
 }
 
+/**
+ * Camera that frames `target` inside `viewport`.
+ *
+ * `zoom` is `1 / s`, i.e. map units per screen pixel — not a zoom level. A
+ * **larger** value means zoomed farther out (more map units under each pixel);
+ * a smaller value means zoomed in.
+ */
 export function targetCamera(target: BBox, viewport: BBox): CameraState {
   const view = fitBBox(target, Math.max(1, viewport[2] - viewport[0]), Math.max(1, viewport[3] - viewport[1]));
   return {
@@ -32,13 +39,19 @@ export function createCameraMove(from: CameraState, to: CameraState, duration = 
   return {
     from: { ...from },
     to: { ...to },
-    duration: Math.max(0, duration),
+    // A non-finite duration would make progress NaN and the move unbounded, so
+    // it collapses to 0: the move completes on the first advance.
+    duration: Number.isFinite(duration) ? Math.max(0, duration) : 0,
     elapsed: 0,
   };
 }
 
 export function advanceCameraMove(move: CameraMove, dt: number, reducedMotion = false): CameraMoveResult {
-  const elapsed = Math.min(move.duration, move.elapsed + Math.max(0, dt));
+  // Clamp a negative start time to zero so it cannot rewind the transition,
+  // then advance by a non-negative dt without ever passing the duration.
+  const elapsed = reducedMotion
+    ? move.duration
+    : Math.min(move.duration, Math.max(0, move.elapsed) + Math.max(0, dt));
   const progress = move.duration === 0 ? 1 : elapsed / move.duration;
   const eased = reducedMotion ? 1 : 1 - (1 - progress) ** 3;
   const mix = (a: number, b: number) => a + (b - a) * eased;
