@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 
 const root = new URL("../../../", import.meta.url);
 
-for (const name of ["schema", "core"]) {
+for (const name of ["schema", "core", "adapter-canvas"]) {
   const dir = new URL(`packages/${name}/`, root);
   const manifest = JSON.parse(readFileSync(new URL("package.json", dir), "utf8")) as {
     license?: string;
